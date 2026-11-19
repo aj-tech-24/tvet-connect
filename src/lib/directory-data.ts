@@ -790,7 +790,7 @@ export function groupAssessmentCenters(rawList: PublicAssessmentCenter[]): Group
     const cleanCenterName = formatInstitutionName(item.assessment_center);
     if (!cleanCenterName) return;
 
-    const key = cleanCenterName.toLowerCase();
+    const key = item.institution_id || cleanCenterName.toLowerCase();
     const cleanQualTitle = formatQualificationTitle(item.qualification_title);
     const cleanSector = item.sector?.trim() || detectSector(cleanQualTitle);
     const cleanAccredNo = sanitizeAccreditationNo(item.accreditation_number) || '';
@@ -932,7 +932,7 @@ export function groupTrainingCenters(
     const instName = formatInstitutionName(p.institution_name);
     if (!instName) return;
 
-    const key = instName.toLowerCase();
+    const key = p.institution_id || instName.toLowerCase();
     const courseTitle = formatQualificationTitle(p.course_name);
     const cleanSector = p.sector?.trim() || detectSector(courseTitle);
     const regType = p.status?.toUpperCase().includes('RTP') ? 'RTP' : 'WTR';
@@ -1322,21 +1322,11 @@ export function useDirectoryDataset(scope: DatasetScope = 'all') {
 
   const counts = useMemo<DirectoryCounts>(() => {
     const totals = statsQuery.data?.totals;
-    const hasLoadedLists =
-      !isLoading || dbCenters.length > 0 || dbPrograms.length > 0 || dbPractitioners.length > 0;
 
-    const centers = hasLoadedLists
-      ? groupedCenters.length
-      : (totals?.assessmentCenters ?? 0);
-    const trainingCenters = hasLoadedLists
-      ? groupedTrainingCenters.length
-      : (totals?.trainingCenters ?? 0);
-    const programs = hasLoadedLists
-      ? rawProgramsSource.length
-      : (totals?.registeredPrograms ?? 0);
-    const assessors = hasLoadedLists
-      ? groupedPractitioners.length
-      : (totals?.practitioners ?? 0);
+    const centers = totals?.assessmentCenters ?? groupedCenters.length;
+    const trainingCenters = totals?.trainingCenters ?? groupedTrainingCenters.length;
+    const programs = totals?.registeredPrograms ?? rawProgramsSource.length;
+    const assessors = totals?.practitioners ?? groupedPractitioners.length;
 
     return {
       centers,
@@ -1346,15 +1336,11 @@ export function useDirectoryDataset(scope: DatasetScope = 'all') {
       all: centers + trainingCenters + assessors,
     };
   }, [
-    isLoading,
-    dbCenters.length,
-    dbPrograms.length,
-    dbPractitioners.length,
+    statsQuery.data,
     groupedCenters.length,
     groupedTrainingCenters.length,
     rawProgramsSource.length,
     groupedPractitioners.length,
-    statsQuery.data,
   ]);
 
   const sectorCounts = useMemo<Record<string, number>>(() => {
