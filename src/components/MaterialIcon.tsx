@@ -9,6 +9,8 @@ export type MaterialIconName =
   | 'badge'
   | 'login'
   | 'lock'
+  | 'menu'
+  | 'view_list'
   | 'tune'
   | 'close'
   | 'restart_alt'
@@ -87,6 +89,14 @@ export default function MaterialIcon({
       case 'lock':
         return (
           <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6zm9 14H6V10h12v10zm-6-3c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z" />
+        );
+      case 'menu':
+        return (
+          <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" />
+        );
+      case 'view_list':
+        return (
+          <path d="M4 14h4v-4H4v4zm0 5h4v-4H4v4zM4 9h4V5H4v4zm5 5h12v-4H9v4zm0 5h12v-4H9v4zM9 5v4h12V5H9z" />
         );
       case 'tune':
         return (

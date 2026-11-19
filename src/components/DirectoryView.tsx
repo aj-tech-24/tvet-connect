@@ -108,7 +108,7 @@ const DirectoryListingCard = memo(function DirectoryListingCard({
           onActivate(item);
         }
       }}
-      className={`bg-white border rounded-lg p-4 transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+      className={`bg-white border rounded-xl p-3.5 sm:p-4 transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
         isMapSelected
           ? 'border-blue-600 bg-blue-50/30'
           : 'border-slate-200 hover:border-slate-300'
@@ -116,34 +116,34 @@ const DirectoryListingCard = memo(function DirectoryListingCard({
     >
       {/* 1. Top Meta Row */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <span className="text-[11px] sm:text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
             {item.categoryLabel}
           </span>
           {item.status === 'Expired' ? (
-            <span className="text-xs font-medium px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
+            <span className="text-[11px] sm:text-xs font-medium px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
               Expired
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
               <MaterialIcon name="verified" className="w-3.5 h-3.5 text-emerald-600" />
               <span>Verified</span>
             </span>
           )}
         </div>
-        <span className="text-xs font-medium text-slate-600 inline-flex items-center gap-1 flex-shrink-0">
-          <MaterialIcon name="location_on" className="w-3.5 h-3.5 text-slate-500" />
+        <span className="text-xs font-medium text-slate-600 inline-flex items-center gap-1 shrink-0">
+          <MaterialIcon name="location_on" className="w-3.5 h-3.5 text-slate-400" />
           <span>{item.municipality}</span>
         </span>
       </div>
 
       {/* 2. Primary Title */}
-      <h2 className="text-base font-semibold text-slate-900 mt-2 leading-snug group-hover:text-blue-700 transition-colors">
+      <h2 className="text-sm sm:text-base font-semibold text-slate-900 mt-2 leading-snug group-hover:text-blue-700 transition-colors">
         {item.name}
       </h2>
 
       {/* 3. Subtitle */}
-      <p className="text-sm text-slate-600 mt-0.5 leading-snug">{item.subtitle}</p>
+      <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-snug">{item.subtitle}</p>
 
       {/* 4. Qualifications / Meta Chips Row */}
       {visibleChips.length > 0 && (
@@ -151,13 +151,13 @@ const DirectoryListingCard = memo(function DirectoryListingCard({
           {visibleChips.map((chip, idx) => (
             <span
               key={`${item.id}-chip-${idx}`}
-              className="border border-slate-200 bg-slate-50 text-xs text-slate-700 rounded px-2 py-0.5"
+              className="border border-slate-200 bg-slate-50 text-[11px] sm:text-xs text-slate-700 rounded px-2 py-0.5 max-w-full truncate"
             >
               {chip}
             </span>
           ))}
           {hiddenChipCount > 0 && (
-            <span className="text-xs font-medium text-slate-600 self-center">
+            <span className="text-xs font-medium text-slate-500 self-center">
               +{hiddenChipCount} more
             </span>
           )}
@@ -165,9 +165,9 @@ const DirectoryListingCard = memo(function DirectoryListingCard({
       )}
 
       {/* 5. Footer Row */}
-      <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-3">
-        <span className="text-xs text-slate-600">{item.sector}</span>
-        <div className="flex items-center gap-3">
+      <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5">
+        <span className="text-xs text-slate-500 truncate max-w-[160px] sm:max-w-none">{item.sector}</span>
+        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
           {showMapAction && (
             <button
               type="button"
@@ -175,10 +175,10 @@ const DirectoryListingCard = memo(function DirectoryListingCard({
                 e.stopPropagation();
                 onSelectMap(item);
               }}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm"
+              className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <MaterialIcon name="map" className="w-3.5 h-3.5 text-slate-500" />
-              <span>View on Map</span>
+              <span>Map</span>
             </button>
           )}
           <button
@@ -187,10 +187,10 @@ const DirectoryListingCard = memo(function DirectoryListingCard({
               e.stopPropagation();
               onOpenDetails(item);
             }}
-            className="inline-flex items-center gap-1 text-sm font-medium text-blue-700 group-hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-sm"
+            className="inline-flex items-center justify-center gap-1 h-8 px-3 rounded bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-[#1D4ED8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
-            <span>View Details</span>
-            <MaterialIcon name="arrow_forward" className="w-4 h-4" />
+            <span>Details</span>
+            <MaterialIcon name="arrow_forward" className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
@@ -466,6 +466,7 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
   // Slide-Over Detail Drawer & Mobile Filter Drawer
   const [activeDrawerItem, setActiveDrawerItem] = useState<UnifiedDirectoryItem | null>(null);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+  const [mobileView, setMobileView] = useState<'list' | 'map'>('list');
   const lastSyncedSelectedRef = useRef<string>('');
   const prevRouteKeyRef = useRef<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -771,7 +772,7 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
 
   const handleCardActivation = useCallback(
     (item: UnifiedDirectoryItem) => {
-      if (hasInteractiveMap) {
+      if (hasInteractiveMap && typeof window !== 'undefined' && window.innerWidth >= 1280) {
         const centerMatch = activeMapSource.find((c) => c.id === item.id) || null;
         if (centerMatch) setSelectedCenter(centerMatch);
         return;
@@ -785,6 +786,7 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
     (item: UnifiedDirectoryItem) => {
       const match = activeMapSource.find((c) => c.id === item.id);
       if (match) setSelectedCenter(match);
+      setMobileView('map');
     },
     [activeMapSource]
   );
@@ -822,15 +824,47 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
   return (
     <div className="w-full min-h-screen bg-[#FFFFFF] flex flex-col">
       {/* 1. COMPACT CONTEXTUAL WORKSPACE HEADER */}
-      <div className="w-full bg-[#F8FAFC] border-b border-slate-200 px-6 lg:px-8 py-4">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <h1 className="text-lg font-bold text-slate-900 tracking-tight inline-flex items-center gap-2 shrink-0">
-            <MaterialIcon
-              name={activeCategoryMeta.icon}
-              className="w-5 h-5 text-[#1D4ED8] shrink-0"
-            />
-            <span>{activeCategoryMeta.title}</span>
-          </h1>
+      <div className="w-full bg-[#F8FAFC] border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight inline-flex items-center gap-2 shrink-0">
+              <MaterialIcon
+                name={activeCategoryMeta.icon}
+                className="w-5 h-5 text-[#1D4ED8] shrink-0"
+              />
+              <span>{activeCategoryMeta.title}</span>
+            </h1>
+
+            {/* Mobile List/Map Segmented Toggle */}
+            {hasInteractiveMap && (
+              <div className="xl:hidden inline-flex items-center p-0.5 rounded-lg border border-slate-300 bg-slate-100 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileView('list')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                    mobileView === 'list'
+                      ? 'bg-white text-[#1D4ED8] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <MaterialIcon name="view_list" className="w-3.5 h-3.5" />
+                  <span>List</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileView('map')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                    mobileView === 'map'
+                      ? 'bg-white text-[#1D4ED8] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <MaterialIcon name="map" className="w-3.5 h-3.5" />
+                  <span>Map</span>
+                </button>
+              </div>
+            )}
+          </div>
 
           {/* Search Input + Mobile Filters Button */}
           <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -874,12 +908,12 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
             <button
               type="button"
               onClick={() => setIsMobileFilterOpen(true)}
-              className="lg:hidden h-9 px-3 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 flex-shrink-0"
+              className="lg:hidden h-9 px-3 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 flex-shrink-0"
             >
               <MaterialIcon name="tune" className="w-4 h-4 text-slate-600" />
               <span>Filters</span>
               {activeFilterCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-xs font-mono font-semibold tabular-nums">
+                <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-xs font-mono font-bold tabular-nums">
                   {activeFilterCount}
                 </span>
               )}
@@ -891,7 +925,7 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
       {/* 2. MAIN WORKSPACE BODY */}
       <div
         ref={resultsTopRef}
-        className="scroll-mt-20 w-full px-6 lg:px-8 py-6 flex-1 flex flex-col lg:flex-row gap-6 items-start"
+        className="scroll-mt-20 w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex-1 flex flex-col lg:flex-row gap-6 items-start"
       >
         {/* LEFT SIDEBAR: Filters */}
         <aside className="hidden lg:block w-60 xl:w-64 flex-shrink-0">
@@ -931,7 +965,11 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
         {/* MAIN RESULTS + CONDITIONAL MAP SPLIT */}
         <div className="flex-1 min-w-0 w-full flex flex-col xl:flex-row gap-6 items-start">
           {/* RESULTS COLUMN */}
-          <div className="flex-1 min-w-0 w-full space-y-4">
+          <div
+            className={`flex-1 min-w-0 w-full space-y-4 ${
+              hasInteractiveMap && mobileView === 'map' ? 'hidden xl:block' : 'block'
+            }`}
+          >
             {isAwaitingSearchInput ? (
               <div className="bg-white rounded-lg border border-slate-200 px-6 py-12 text-center space-y-4">
                 <MaterialIcon
@@ -1236,7 +1274,23 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
 
           {/* STICKY INTERACTIVE MAP COLUMN (Shown on Assessment Centers & Training Centers tabs) */}
           {hasInteractiveMap && (
-            <div className="w-full xl:w-[400px] 2xl:w-[440px] flex-shrink-0 h-[380px] xl:h-[calc(100vh-14rem)] min-h-[420px] max-h-[680px] bg-white rounded-lg border border-slate-200 overflow-hidden xl:sticky xl:top-20 relative">
+            <div
+              className={`w-full xl:w-[400px] 2xl:w-[440px] flex-shrink-0 ${
+                mobileView === 'list' ? 'hidden xl:block' : 'block'
+              } h-[calc(100vh-170px)] xl:h-[calc(100vh-14rem)] min-h-[440px] max-h-[750px] bg-white rounded-lg border border-slate-200 overflow-hidden xl:sticky xl:top-20 relative`}
+            >
+              {/* Mobile Back-to-List floating button */}
+              <div className="xl:hidden absolute top-3 left-3 z-[500]">
+                <button
+                  type="button"
+                  onClick={() => setMobileView('list')}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-slate-900/90 text-white text-xs font-semibold shadow-lg backdrop-blur-xs hover:bg-slate-900 transition-colors"
+                >
+                  <MaterialIcon name="view_list" className="w-3.5 h-3.5" />
+                  <span>View List ({filteredItems.length})</span>
+                </button>
+              </div>
+
               <MapLeaflet
                 centers={filteredMapCenters}
                 selectedCenter={selectedCenter}
@@ -1245,21 +1299,22 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
               />
 
               {selectedCenter && (
-                <div className="absolute bottom-3 left-3 right-3 z-[500] bg-white/95 rounded-md p-3 border border-slate-300 flex items-center justify-between gap-3">
+                <div className="absolute bottom-3 left-3 right-3 z-[500] bg-white/95 backdrop-blur-xs rounded-lg p-3 border border-slate-300 shadow-lg flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-xs text-slate-900 truncate">
+                    <div className="font-semibold text-xs sm:text-sm text-slate-900 truncate">
                       {selectedCenter.assessment_center}
                     </div>
-                    <p className="text-xs text-slate-600 truncate mt-0.5">
+                    <p className="text-[11px] sm:text-xs text-slate-600 truncate mt-0.5">
                       {selectedCenter.address}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => openCenterDrawer(selectedCenter)}
-                    className="px-2.5 py-1.5 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white rounded text-xs font-semibold flex-shrink-0"
+                    className="h-8 px-3 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white rounded-md text-xs font-semibold shrink-0 inline-flex items-center gap-1"
                   >
-                    Details &rarr;
+                    <span>Details</span>
+                    <MaterialIcon name="arrow_forward" className="w-3.5 h-3.5" />
                   </button>
                 </div>
               )}

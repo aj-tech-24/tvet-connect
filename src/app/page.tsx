@@ -240,21 +240,21 @@ export default function HomePage() {
           className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500"
         />
 
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-12 lg:py-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-center">
             {/* LEFT (7 cols): Concise Headline + Command Search */}
-            <div className="lg:col-span-7 space-y-5">
+            <div className="lg:col-span-7 space-y-4 sm:space-y-5">
               <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-slate-500">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 <span>Davao del Sur &middot; Region XI</span>
               </div>
 
-              <div className="space-y-2.5">
-                <h1 className="text-3xl sm:text-4xl lg:text-[2.6rem] font-extrabold tracking-tight text-slate-950 leading-[1.12]">
+              <div className="space-y-1.5 sm:space-y-2.5">
+                <h1 className="text-2xl sm:text-4xl lg:text-[2.6rem] font-extrabold tracking-tight text-slate-950 leading-tight">
                   Davao del Sur TVET Directory
                 </h1>
-                <p className="text-sm sm:text-base text-slate-600 max-w-xl">
-                  Accredited assessment centers, training centers, and certified practitioners.
+                <p className="text-xs sm:text-base text-slate-600 max-w-xl">
+                  Accredited assessment venues, training institutions, and certified practitioners.
                 </p>
               </div>
 
@@ -268,10 +268,10 @@ export default function HomePage() {
                       : 'border-slate-300/90 shadow-xs hover:border-slate-400'
                   }`}
                 >
-                  <div className="flex-1 flex items-center px-3.5 min-w-0">
+                  <div className="flex-1 flex items-center px-3 sm:px-3.5 min-w-0">
                     <MaterialIcon
                       name="search"
-                      className={`w-4 h-4 mr-2.5 shrink-0 transition-colors ${
+                      className={`w-4 h-4 mr-2 shrink-0 transition-colors ${
                         isSearchFocused ? 'text-[#1D4ED8]' : 'text-slate-400'
                       }`}
                     />
@@ -283,7 +283,7 @@ export default function HomePage() {
                       onBlur={() => setTimeout(() => setIsSearchFocused(false), 160)}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search course, center, or practitioner..."
-                      className="w-full py-3 text-sm text-slate-900 placeholder:text-slate-400 bg-transparent outline-none"
+                      className="w-full py-2.5 sm:py-3 text-sm text-slate-900 placeholder:text-slate-400 bg-transparent outline-none"
                     />
                     {searchQuery && (
                       <button
@@ -306,7 +306,7 @@ export default function HomePage() {
                       aria-label="Filter by municipality"
                       value={selectedMunicipality}
                       onChange={(e) => setSelectedMunicipality(e.target.value)}
-                      className="w-full py-3 pl-2 pr-7 text-sm font-medium text-slate-800 bg-transparent outline-none appearance-none cursor-pointer"
+                      className="w-full py-2.5 sm:py-3 pl-2 pr-7 text-xs sm:text-sm font-medium text-slate-800 bg-transparent outline-none appearance-none cursor-pointer"
                     >
                       <option value="all">All Municipalities</option>
                       {DAVSUR_MUNICIPALITIES.map((muni) => (
@@ -323,10 +323,10 @@ export default function HomePage() {
 
                   <button
                     type="submit"
-                    className="px-5 py-3 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-semibold text-sm transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+                    className="px-4 sm:px-5 py-2.5 sm:py-3 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-semibold text-xs sm:text-sm transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
                   >
                     <span>Search</span>
-                    <MaterialIcon name="arrow_forward" className="w-4 h-4" />
+                    <MaterialIcon name="arrow_forward" className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </button>
                 </form>
 
@@ -372,14 +372,14 @@ export default function HomePage() {
                 </AnimatePresence>
               </div>
 
-              {/* Clean Quick-Filter Chips */}
-              <div className="flex flex-wrap items-center gap-1.5">
+              {/* Clean Quick-Filter Chips (Horizontally swipeable on mobile) */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 py-0.5 flex-nowrap sm:flex-wrap">
                 {QUICK_SEARCH_CHIPS.map((chip) => (
                   <button
                     key={chip}
                     type="button"
                     onClick={() => router.push(`/search?q=${encodeURIComponent(chip)}`)}
-                    className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-300 hover:text-[#1D4ED8] text-xs font-medium text-slate-600 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-300 hover:text-[#1D4ED8] text-xs font-medium text-slate-600 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-600 whitespace-nowrap shrink-0 sm:shrink"
                   >
                     {chip}
                   </button>
@@ -394,9 +394,9 @@ export default function HomePage() {
               className="lg:col-span-5"
             >
               <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
-                <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-200/80 flex items-center justify-between text-xs">
+                <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50/70 border-b border-slate-200/80 flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-700">Registry Summary</span>
-                  <span className="font-mono text-slate-500 tabular-nums">
+                  <span className="font-semibold text-slate-600 tabular-nums">
                     {counts.all.toLocaleString()} records
                   </span>
                 </div>
@@ -404,36 +404,36 @@ export default function HomePage() {
                 <div className="grid grid-cols-2 divide-x divide-y divide-slate-100 border-b border-slate-200/80">
                   <Link
                     href="/assessment-centers"
-                    className="p-4 hover:bg-slate-50/80 transition-colors group"
+                    className="p-3 sm:p-4 hover:bg-slate-50/80 transition-colors group"
                   >
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                      <span>Assessment Centers</span>
+                    <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium text-slate-500">
+                      <span className="truncate">Assessment Centers</span>
                       <MaterialIcon
                         name="north_east"
-                        className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#1D4ED8] transition-colors"
+                        className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#1D4ED8] transition-colors shrink-0 ml-1"
                       />
                     </div>
-                    <div className="mt-1.5 text-2xl font-bold text-slate-900">
+                    <div className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 leading-tight">
                       <AnimatedCount value={counts.centers} />
                     </div>
                   </Link>
 
                   <Link
                     href="/training-centers"
-                    className="p-4 hover:bg-slate-50/80 transition-colors group"
+                    className="p-3 sm:p-4 hover:bg-slate-50/80 transition-colors group"
                   >
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                      <span>Training Centers</span>
+                    <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium text-slate-500">
+                      <span className="truncate">Training Centers</span>
                       <MaterialIcon
                         name="north_east"
-                        className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#1D4ED8] transition-colors"
+                        className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#1D4ED8] transition-colors shrink-0 ml-1"
                       />
                     </div>
-                    <div className="mt-1.5 flex items-baseline gap-2">
-                      <span className="text-2xl font-bold text-slate-900">
+                    <div className="mt-1 flex items-baseline gap-1.5 sm:gap-2">
+                      <span className="text-xl sm:text-2xl font-bold text-slate-900 leading-tight">
                         <AnimatedCount value={counts.trainingCenters} />
                       </span>
-                      <span className="text-[11px] text-slate-400 tabular-nums">
+                      <span className="text-[10px] sm:text-[11px] text-slate-500 tabular-nums truncate">
                         {counts.programs.toLocaleString()} courses
                       </span>
                     </div>
@@ -441,40 +441,41 @@ export default function HomePage() {
 
                   <Link
                     href="/assessors-trainers"
-                    className="p-4 hover:bg-slate-50/80 transition-colors group"
+                    className="p-3 sm:p-4 hover:bg-slate-50/80 transition-colors group"
                   >
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                      <span>Assessors &amp; Trainers</span>
+                    <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium text-slate-500">
+                      <span className="truncate">Assessors &amp; Trainers</span>
                       <MaterialIcon
                         name="north_east"
-                        className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#1D4ED8] transition-colors"
+                        className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#1D4ED8] transition-colors shrink-0 ml-1"
                       />
                     </div>
-                    <div className="mt-1.5 text-2xl font-bold text-slate-900">
+                    <div className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 leading-tight">
                       <AnimatedCount value={counts.assessors} />
                     </div>
                   </Link>
 
                   <a
                     href="#provincial-coverage"
-                    className="p-4 hover:bg-slate-50/80 transition-colors group"
+                    className="p-3 sm:p-4 hover:bg-slate-50/80 transition-colors group"
                   >
-                    <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                      <span>Municipalities</span>
+                    <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium text-slate-500">
+                      <span className="truncate">Coverage</span>
                       <MaterialIcon
                         name="expand_more"
-                        className="w-4 h-4 text-slate-300 group-hover:text-[#1D4ED8] transition-colors"
+                        className="w-4 h-4 text-slate-300 group-hover:text-[#1D4ED8] transition-colors shrink-0 ml-1"
                       />
                     </div>
-                    <div className="mt-1.5 text-2xl font-bold text-slate-900">
+                    <div className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 leading-tight inline-flex items-baseline gap-1">
                       <AnimatedCount value={10} durationMs={600} />
+                      <span className="text-[10px] sm:text-[11px] font-normal text-slate-500">LGUs</span>
                     </div>
                   </a>
                 </div>
 
                 {/* Compact Verified Spotlight */}
-                <div className="px-4 py-3.5 bg-slate-50/40">
-                  <div className="min-h-[44px] flex items-center">
+                <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 bg-slate-50/40">
+                  <div className="min-h-[40px] flex items-center">
                     <AnimatePresence mode="wait">
                       {currentSpotlight ? (
                         <motion.div
@@ -555,34 +556,37 @@ export default function HomePage() {
       </section>
 
       {/* 2. LIVE DIRECTORY PREVIEW */}
-      <section className="max-w-7xl mx-auto px-6 lg:px-8 py-12 lg:py-14">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
-          <h2 className="text-xl font-bold tracking-tight text-slate-900">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-14">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-5">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
             Directory Preview
           </h2>
 
           <div
             role="tablist"
             aria-label="Preview directory categories"
-            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg border border-slate-200 bg-slate-50 self-start"
+            className="inline-flex items-center gap-1 p-1 rounded-lg border border-slate-200 bg-slate-50 w-full sm:w-auto overflow-x-auto no-scrollbar"
           >
             {(
               [
                 {
                   id: 'assessment',
                   label: 'Assessment Centers',
+                  mobileLabel: 'Assessment',
                   count: counts.centers,
                   icon: 'domain' as MaterialIconName,
                 },
                 {
                   id: 'training',
                   label: 'Training Centers',
+                  mobileLabel: 'Training',
                   count: counts.trainingCenters,
                   icon: 'school' as MaterialIconName,
                 },
                 {
                   id: 'assessor',
                   label: 'Assessors & Trainers',
+                  mobileLabel: 'Assessors',
                   count: counts.assessors,
                   icon: 'badge' as MaterialIconName,
                 },
@@ -596,7 +600,7 @@ export default function HomePage() {
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`relative px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                  className={`relative px-2.5 sm:px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-600 whitespace-nowrap shrink-0 flex-1 sm:flex-initial ${
                     isActive
                       ? 'text-white font-semibold'
                       : 'text-slate-600 hover:text-slate-900 font-medium'
@@ -609,14 +613,17 @@ export default function HomePage() {
                       className="absolute inset-0 rounded-md bg-[#1D4ED8]"
                     />
                   )}
-                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                  <span className="relative z-10 inline-flex items-center justify-center gap-1 sm:gap-1.5 w-full">
                     <MaterialIcon
                       name={tab.icon}
-                      className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-400'}`}
+                      className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`}
                     />
-                    <span>{tab.label}</span>
+                    <span>
+                      <span className="inline sm:hidden">{tab.mobileLabel}</span>
+                      <span className="hidden sm:inline">{tab.label}</span>
+                    </span>
                     <span
-                      className={`font-mono text-[11px] tabular-nums ${
+                      className={`font-mono text-[10px] sm:text-[11px] tabular-nums ${
                         isActive ? 'text-blue-100' : 'text-slate-400'
                       }`}
                     >
@@ -901,10 +908,10 @@ export default function HomePage() {
       {/* 3. SECTORS & MUNICIPALITIES */}
       <section
         id="provincial-coverage"
-        className="scroll-mt-20 w-full bg-[#F8FAFC] border-t border-slate-200/90 py-12 lg:py-14"
+        className="scroll-mt-20 w-full bg-[#F8FAFC] border-t border-slate-200/90 py-8 sm:py-12 lg:py-14"
       >
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
             {/* LEFT (5 Cols): Sectors */}
             <div className="lg:col-span-5 space-y-4">
               <h2 className="text-xl font-bold tracking-tight text-slate-900">

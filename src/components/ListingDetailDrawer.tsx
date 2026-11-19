@@ -195,7 +195,7 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
       {/* Right-Side 3-Zone Drawer Panel */}
       <div className="fixed inset-y-0 right-0 z-10 w-full sm:max-w-[480px] bg-white border-l border-slate-200 flex flex-col h-full shadow-xl">
         {/* 1. Fixed Top Header */}
-        <div className="px-6 py-5 border-b border-slate-200 bg-white shrink-0">
+        <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-200 bg-white shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="bg-slate-100 text-slate-700 text-xs font-medium px-2 py-0.5 rounded">
@@ -277,7 +277,7 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
         </div>
 
         {/* 2. Scrollable Content Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-5 sm:space-y-6">
           {/* Section A: Clean Entity Metadata List */}
           <dl className="border border-slate-200 rounded-lg divide-y divide-slate-100 bg-slate-50/40">
             {item.category !== 'assessor' ? (
