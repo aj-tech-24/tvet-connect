@@ -234,7 +234,7 @@ export default function HomePage() {
         ref={heroSectionRef}
         onPointerMove={handleHeroPointerMove}
         onPointerLeave={handleHeroPointerLeave}
-        className="relative w-full bg-[#F8FAFC] border-b border-slate-200/90 overflow-hidden min-h-[calc(100vh-3.5rem)] sm:min-h-[calc(100vh-4rem)] lg:min-h-[calc(100dvh-4rem)] lg:h-[calc(100dvh-4rem)] flex flex-col justify-between"
+        className="relative w-full bg-[#F8FAFC] border-b border-slate-200/90 overflow-hidden min-h-[calc(100vh-3.5rem)] sm:min-h-[calc(100vh-4rem)] lg:min-h-[calc(100dvh-4rem)] lg:h-[calc(100dvh-4rem)] flex flex-col justify-start lg:justify-between"
       >
         {/* Subtle Architectural Grid Pattern */}
         <div
@@ -261,16 +261,11 @@ export default function HomePage() {
         {/* Hero Main Content Area */}
         <motion.div
           style={prefersReducedMotion ? undefined : { opacity: heroOpacity, y: heroY }}
-          className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-6 my-auto w-full"
+          className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 sm:pt-6 sm:pb-8 lg:py-6 lg:my-auto w-full"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-8 xl:gap-12 items-center">
             {/* TIER 2 — LEFT (6 cols): Headline & Command Search */}
-            <div className="lg:col-span-6 space-y-4 sm:space-y-5">
-              <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-slate-500">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <span>Davao del Sur &middot; Region XI</span>
-              </div>
-
+            <div className="lg:col-span-6 space-y-3.5 sm:space-y-5">
               <div className="space-y-1.5 sm:space-y-2.5">
                 <h1 className="text-2xl sm:text-4xl lg:text-[2.6rem] xl:text-[2.85rem] font-extrabold tracking-tight text-slate-950 leading-tight">
                   Davao del Sur <span className="text-[#D71313]">TVET</span> Directory
