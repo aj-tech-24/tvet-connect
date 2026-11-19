@@ -9,6 +9,14 @@ export const metadata: Metadata = {
   title: 'TVET-Connect DavSur | Independent Davao del Sur TVET Directory',
   description:
     'Independent, unofficial public directory of TESDA-accredited assessment centers, training centers, and certified assessors across Digos City and all 9 municipalities of Davao del Sur.',
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/icon.png', type: 'image/png' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: '/apple-icon.png',
+  },
   keywords: [
     'TVET-Connect DavSur',
     'Davao del Sur',
@@ -45,6 +53,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full">
       <head>
+        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="icon" href="/icon.png" type="image/png" />
+        <link rel="apple-touch-icon" href="/apple-icon.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       </head>
