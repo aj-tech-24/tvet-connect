@@ -9,7 +9,6 @@ import MaterialIcon, { MaterialIconName } from '@/components/MaterialIcon';
 interface NavTabItem {
   id: 'home' | 'search' | 'assessment' | 'training' | 'assessor';
   label: string;
-  mobileLabel: string;
   href: string;
   icon: MaterialIconName;
   description: string;
@@ -19,7 +18,6 @@ const NAV_ITEMS: NavTabItem[] = [
   {
     id: 'home',
     label: 'Home',
-    mobileLabel: 'Home',
     href: '/',
     icon: 'home',
     description: 'Registry overview & provincial telemetry',
@@ -27,7 +25,6 @@ const NAV_ITEMS: NavTabItem[] = [
   {
     id: 'assessment',
     label: 'Assessment Centers',
-    mobileLabel: 'Assessment',
     href: '/assessment-centers',
     icon: 'domain',
     description: 'Accredited competency assessment venues',
@@ -35,7 +32,6 @@ const NAV_ITEMS: NavTabItem[] = [
   {
     id: 'training',
     label: 'Training Centers',
-    mobileLabel: 'Training',
     href: '/training-centers',
     icon: 'school',
     description: 'WTR & RTP registered TVI institutions',
@@ -43,7 +39,6 @@ const NAV_ITEMS: NavTabItem[] = [
   {
     id: 'assessor',
     label: 'Assessors & Trainers',
-    mobileLabel: 'Assessors',
     href: '/assessors-trainers',
     icon: 'badge',
     description: 'Certified TVET practitioners & instructors',
@@ -51,7 +46,6 @@ const NAV_ITEMS: NavTabItem[] = [
   {
     id: 'search',
     label: 'Search',
-    mobileLabel: 'Search',
     href: '/search',
     icon: 'search',
     description: 'Unified cross-registry query & filter',
@@ -177,51 +171,16 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Mobile Horizontal Navigation Tab Strip */}
-      <nav
-        aria-label="Mobile directory navigation"
-        className="lg:hidden border-t border-slate-200/80 bg-white px-2 flex items-center justify-between sm:justify-center overflow-x-auto no-scrollbar h-11 relative"
-      >
-        <div className="flex items-center justify-between sm:justify-center w-full min-w-max px-1 gap-1 sm:gap-4">
-          {NAV_ITEMS.map((item) => {
-            const isActive = activeId === item.id;
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                aria-current={isActive ? 'page' : undefined}
-                className={`relative inline-flex items-center justify-center gap-1.5 h-11 px-2.5 sm:px-3 text-xs whitespace-nowrap transition-colors outline-none focus:outline-none ${
-                  isActive
-                    ? 'font-bold text-[#1D4ED8]'
-                    : 'font-medium text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <MaterialIcon
-                  name={item.icon}
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    isActive ? 'text-[#1D4ED8]' : 'text-slate-400'
-                  }`}
-                />
-                <span>
-                  <span className="inline sm:hidden">{item.mobileLabel}</span>
-                  <span className="hidden sm:inline">{item.label}</span>
-                </span>
-                {isActive && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-1.5 bottom-0 h-0.5 bg-[#1D4ED8] rounded-t"
-                  />
-                )}
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
-
       {/* Full Mobile Slide-Down Menu Overlay */}
       {isMobileMenuOpen && (
-        <div className="lg:hidden fixed inset-x-0 top-[100px] bottom-0 z-50 bg-[#0F172A]/40 backdrop-blur-xs flex flex-col justify-start">
-          <div className="w-full bg-white border-b border-slate-200 shadow-xl px-4 py-4 space-y-3 max-h-[calc(100vh-110px)] overflow-y-auto">
+        <div
+          onClick={() => setIsMobileMenuOpen(false)}
+          className="lg:hidden fixed inset-x-0 top-14 sm:top-16 bottom-0 z-50 bg-[#0F172A]/40 backdrop-blur-xs flex flex-col justify-start"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full bg-white border-b border-slate-200 shadow-xl px-4 py-4 space-y-3 max-h-[calc(100vh-80px)] overflow-y-auto"
+          >
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2">
               Directory Navigation
             </div>
