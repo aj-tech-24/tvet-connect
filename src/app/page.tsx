@@ -9,7 +9,6 @@ import {
   useReducedMotion,
   useScroll,
   useTransform,
-  type Variants,
 } from 'framer-motion';
 import MaterialIcon, { MaterialIconName } from '@/components/MaterialIcon';
 import { useDebounce } from '@/lib/hooks/useDebounce';
@@ -226,56 +225,6 @@ export default function HomePage() {
 
   const scrollToDirectory = () => {
     document.getElementById('directory-preview')?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  // Scroll reveal animation variants
-  const sectionVariants: Variants = {
-    hidden: { opacity: 0, y: prefersReducedMotion ? 0 : 24 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: {
-        duration: 0.5,
-        ease: EASE_OUT_EXPO,
-        when: 'beforeChildren',
-      },
-    },
-  };
-
-  const tabsContainerVariants: Variants = {
-    hidden: {},
-    visible: {
-      transition: {
-        staggerChildren: prefersReducedMotion ? 0 : 0.06,
-      },
-    },
-  };
-
-  const tabItemVariants: Variants = {
-    hidden: { opacity: 0, y: prefersReducedMotion ? 0 : 8 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { duration: 0.3, ease: EASE_OUT_EXPO },
-    },
-  };
-
-  const tableContainerVariants: Variants = {
-    hidden: {},
-    visible: {
-      transition: {
-        staggerChildren: prefersReducedMotion ? 0 : 0.05,
-      },
-    },
-  };
-
-  const tableRowVariants: Variants = {
-    hidden: { opacity: 0, y: prefersReducedMotion ? 0 : 10 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { duration: 0.28, ease: EASE_OUT_EXPO },
-    },
   };
 
   return (
@@ -678,7 +627,7 @@ export default function HomePage() {
                             type="button"
                             onClick={() => setSpotlightIndex(idx)}
                             aria-label={`Spotlight ${idx + 1}`}
-                            className="py-1 focus-visible:outline-none"
+                            className="py-1 focus-visible:outline-none cursor-pointer"
                           >
                             <span
                               className={`h-1 rounded-full transition-all block ${
@@ -723,10 +672,10 @@ export default function HomePage() {
       {/* 2. LIVE DIRECTORY PREVIEW (SCROLL-TRIGGERED ENTRANCE BELOW THE FOLD) */}
       <motion.section
         id="directory-preview"
-        initial="hidden"
-        whileInView="visible"
+        initial={prefersReducedMotion ? undefined : { opacity: 0, y: 24 }}
+        whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.15 }}
-        variants={sectionVariants}
+        transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
         className="scroll-mt-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-16"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-5">
@@ -734,8 +683,7 @@ export default function HomePage() {
             Directory Preview
           </h2>
 
-          <motion.div
-            variants={tabsContainerVariants}
+          <div
             role="tablist"
             aria-label="Preview directory categories"
             className="inline-flex items-center gap-1 p-1 rounded-lg border border-slate-200 bg-slate-50 w-full sm:w-auto overflow-x-auto no-scrollbar"
@@ -767,9 +715,8 @@ export default function HomePage() {
             ).map((tab) => {
               const isActive = activeTab === tab.id;
               return (
-                <motion.button
+                <button
                   key={tab.id}
-                  variants={tabItemVariants}
                   type="button"
                   role="tab"
                   aria-selected={isActive}
@@ -804,10 +751,10 @@ export default function HomePage() {
                       {tab.count.toLocaleString()}
                     </span>
                   </span>
-                </motion.button>
+                </button>
               );
             })}
-          </motion.div>
+          </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
@@ -853,10 +800,7 @@ export default function HomePage() {
                 )}
               </thead>
 
-              <motion.tbody
-                variants={tableContainerVariants}
-                className="divide-y divide-slate-100 text-sm"
-              >
+              <tbody className="divide-y divide-slate-100 text-sm">
                 {isLoading && activeRowsEmpty ? (
                   Array.from({ length: 5 }).map((_, idx) => (
                     <tr key={`skeleton-${idx}`}>
@@ -865,6 +809,12 @@ export default function HomePage() {
                       </td>
                     </tr>
                   ))
+                ) : activeRowsEmpty ? (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-8 text-center text-xs text-slate-500">
+                      No records found in this category.
+                    </td>
+                  </tr>
                 ) : (
                   <>
                     {activeTab === 'assessment' &&
@@ -872,9 +822,8 @@ export default function HomePage() {
                         const visibleQuals = item.chips.slice(0, 2);
                         const extraQuals = item.chips.length - visibleQuals.length;
                         return (
-                          <motion.tr
+                          <tr
                             key={item.id}
-                            variants={tableRowVariants}
                             className="hover:bg-slate-50/80 transition-colors group"
                           >
                             <td className="px-5 py-3.5 align-middle">
@@ -932,7 +881,7 @@ export default function HomePage() {
                                 <MaterialIcon name="arrow_forward" className="w-3.5 h-3.5" />
                               </Link>
                             </td>
-                          </motion.tr>
+                          </tr>
                         );
                       })}
 
@@ -941,9 +890,8 @@ export default function HomePage() {
                         const visibleQuals = item.chips.slice(0, 2);
                         const extraQuals = item.chips.length - visibleQuals.length;
                         return (
-                          <motion.tr
+                          <tr
                             key={item.id}
-                            variants={tableRowVariants}
                             className="hover:bg-slate-50/80 transition-colors group"
                           >
                             <td className="px-5 py-3.5 align-middle">
@@ -995,7 +943,7 @@ export default function HomePage() {
                                 <MaterialIcon name="arrow_forward" className="w-3.5 h-3.5" />
                               </Link>
                             </td>
-                          </motion.tr>
+                          </tr>
                         );
                       })}
 
@@ -1004,9 +952,8 @@ export default function HomePage() {
                         const primaryQual = item.courses[0]?.title || item.sector;
                         const extraQuals = Math.max(0, item.courses.length - 1);
                         return (
-                          <motion.tr
+                          <tr
                             key={item.id}
-                            variants={tableRowVariants}
                             className="hover:bg-slate-50/80 transition-colors group"
                           >
                             <td className="px-5 py-3.5 align-middle">
@@ -1056,12 +1003,12 @@ export default function HomePage() {
                                 <MaterialIcon name="arrow_forward" className="w-3.5 h-3.5" />
                               </Link>
                             </td>
-                          </motion.tr>
+                          </tr>
                         );
                       })}
                   </>
                 )}
-              </motion.tbody>
+              </tbody>
             </table>
           </div>
 
