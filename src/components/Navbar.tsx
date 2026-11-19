@@ -140,7 +140,7 @@ export default function Navbar() {
           <div className="flex items-center justify-end justify-self-end gap-2">
             <Link
               href="/login"
-              className="inline-flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-md border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-50 hover:border-slate-400 transition-colors shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+              className="hidden lg:inline-flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-md border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-50 hover:border-slate-400 transition-colors shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
             >
               <MaterialIcon name="login" className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-600" />
               <span>Login</span>
@@ -181,14 +181,14 @@ export default function Navbar() {
                     key={item.id}
                     href={item.href}
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className={`flex items-center gap-3 p-2.5 rounded-lg transition-colors ${
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors ${
                       isActive
                         ? 'bg-blue-50/80 text-[#1D4ED8]'
                         : 'hover:bg-slate-50 text-slate-800'
                     }`}
                   >
                     <div
-                      className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                         isActive
                           ? 'bg-[#1D4ED8] text-white'
                           : 'bg-slate-100 text-slate-600'
@@ -196,9 +196,9 @@ export default function Navbar() {
                     >
                       <MaterialIcon name={item.icon} className="w-4 h-4" />
                     </div>
-                    <span className="text-sm font-semibold">{item.label}</span>
+                    <span className="text-[13px] sm:text-sm font-semibold">{item.label}</span>
                     {isActive && (
-                      <span className="ml-auto px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#1D4ED8] text-white">
+                      <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1D4ED8] text-white">
                         Current
                       </span>
                     )}
@@ -206,17 +206,15 @@ export default function Navbar() {
                 );
               })}
 
-              {/* Login positioned cleanly below Search */}
+              {/* Login positioned below Search with prominent blue background */}
               <div className="pt-2 border-t border-slate-100 mt-2">
                 <Link
                   href="/login"
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="flex items-center gap-3 p-2.5 rounded-lg text-slate-800 hover:bg-slate-50 transition-colors font-semibold"
+                  className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] active:bg-[#1E3A8A] text-white text-[13px] sm:text-sm font-semibold transition-colors shadow-xs"
                 >
-                  <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 bg-slate-100 text-slate-600">
-                    <MaterialIcon name="login" className="w-4 h-4" />
-                  </div>
-                  <span className="text-sm">Login</span>
+                  <MaterialIcon name="login" className="w-4 h-4 text-white" />
+                  <span>Login</span>
                 </Link>
               </div>
             </div>
