@@ -271,8 +271,7 @@ export default function HomePage() {
                   Davao del Sur <span className="text-[#D71313]">TVET</span> Directory
                 </h1>
                 <p className="text-xs sm:text-sm lg:text-base text-slate-600 max-w-xl">
-                  Accredited assessment venues, training institutions, and certified practitioners
-                  across Digos City and all 9 municipalities.
+                  Accredited assessment venues, training institutions, and certified practitioners.
                 </p>
               </div>
 
