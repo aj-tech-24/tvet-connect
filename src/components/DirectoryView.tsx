@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import MaterialIcon, { MaterialIconName } from '@/components/MaterialIcon';
 import { GroupedAssessmentCenter } from '@/lib/types';
 import { useDebounce } from '@/lib/hooks/useDebounce';
-import { matchesMunicipalityFilter, normalizeMunicipalityKey } from '@/lib/dpa-mask';
+import { matchesMunicipalityFilter, normalizeMunicipalityKey, extractMunicipality } from '@/lib/dpa-mask';
 import {
   DAVSUR_MUNICIPALITIES,
   NC_LEVELS_LIST,
@@ -14,9 +14,11 @@ import {
   UnifiedDirectoryItem,
   buildAssessmentDirectoryItems,
   buildTrainingCenterItems,
+  formatInstitutionName,
   matchesPrecomputedCorpus,
   matchesSectorGroup,
   parseSearchQueryTokens,
+  resolveAddressCoordinates,
   useDirectoryDataset,
 } from '@/lib/directory-data';
 
@@ -471,6 +473,26 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
   const prevRouteKeyRef = useRef<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const resultsTopRef = useRef<HTMLDivElement | null>(null);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Close search suggestions on click outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(e.target as Node)
+      ) {
+        setIsSearchFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, []);
 
   const openDrawer = useCallback(
     (item: UnifiedDirectoryItem) => {
@@ -782,10 +804,214 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
     [hasInteractiveMap, activeMapSource, openDrawer]
   );
 
+  interface SearchSuggestion {
+    id: string;
+    type: 'center' | 'qualification' | 'municipality';
+    title: string;
+    subtitle: string;
+    badge: string;
+    icon: MaterialIconName;
+    center?: GroupedAssessmentCenter;
+    municipality?: string;
+  }
+
+  const searchSuggestions = useMemo<SearchSuggestion[]>(() => {
+    const rawQuery = searchTerm.trim().toLowerCase();
+    const suggestions: SearchSuggestion[] = [];
+
+    // If empty search, provide quick popular suggestions based on registry
+    if (!rawQuery) {
+      const popularQuals = ['SMAW NC II', 'Driving NC II', 'Cookery NC II', 'Caregiving NC II'];
+      for (const qual of popularQuals) {
+        suggestions.push({
+          id: `pop-qual-${qual}`,
+          type: 'qualification',
+          title: qual,
+          subtitle: 'Accredited Qualification',
+          badge: 'Popular',
+          icon: 'school',
+        });
+      }
+      for (const muni of ['Digos City', 'Santa Cruz', 'Bansalan']) {
+        suggestions.push({
+          id: `pop-muni-${muni}`,
+          type: 'municipality',
+          title: muni,
+          subtitle: 'Davao del Sur Municipality',
+          badge: 'Location',
+          icon: 'location_on',
+          municipality: muni,
+        });
+      }
+      return suggestions;
+    }
+
+    // 1. Center / Institution matches
+    const centersSource = activeMapSource.length > 0 ? activeMapSource : groupedCenters;
+    const matchingCenters: GroupedAssessmentCenter[] = [];
+
+    for (const center of centersSource) {
+      const name = center.assessment_center.toLowerCase();
+      const addr = (center.address || '').toLowerCase();
+      if (name.includes(rawQuery) || addr.includes(rawQuery)) {
+        matchingCenters.push(center);
+        if (matchingCenters.length >= 4) break;
+      }
+    }
+
+    for (const c of matchingCenters) {
+      const formattedTitle = formatInstitutionName(c.assessment_center);
+      suggestions.push({
+        id: `sug-center-${c.id}`,
+        type: 'center',
+        title: formattedTitle,
+        subtitle: c.address,
+        badge: selectedCategory === 'training' ? 'Training Center' : 'Assessment Center',
+        icon: 'domain',
+        center: c,
+      });
+    }
+
+    // 2. Qualification matches
+    const seenQuals = new Set<string>();
+    const qualMatches: { title: string; count: number }[] = [];
+
+    for (const c of centersSource) {
+      for (const q of c.qualifications) {
+        const qTitle = q.qualification_title;
+        if (!qTitle || seenQuals.has(qTitle.toLowerCase())) continue;
+        if (qTitle.toLowerCase().includes(rawQuery)) {
+          seenQuals.add(qTitle.toLowerCase());
+          let count = 0;
+          for (const other of centersSource) {
+            if (other.qualifications.some((oq) => oq.qualification_title.toLowerCase() === qTitle.toLowerCase())) {
+              count++;
+            }
+          }
+          qualMatches.push({ title: qTitle, count });
+          if (qualMatches.length >= 3) break;
+        }
+      }
+      if (qualMatches.length >= 3) break;
+    }
+
+    for (const qm of qualMatches) {
+      suggestions.push({
+        id: `sug-qual-${qm.title}`,
+        type: 'qualification',
+        title: qm.title,
+        subtitle: `${qm.count} center${qm.count > 1 ? 's' : ''} offering this`,
+        badge: 'Qualification',
+        icon: 'school',
+      });
+    }
+
+    // 3. Municipality matches
+    for (const muni of DAVSUR_MUNICIPALITIES) {
+      if (muni.toLowerCase().includes(rawQuery)) {
+        suggestions.push({
+          id: `sug-muni-${muni}`,
+          type: 'municipality',
+          title: muni,
+          subtitle: `Filter by ${muni}`,
+          badge: 'Municipality',
+          icon: 'location_on',
+          municipality: muni,
+        });
+        if (suggestions.length >= 7) break;
+      }
+    }
+
+    return suggestions.slice(0, 7);
+  }, [searchTerm, activeMapSource, groupedCenters, selectedCategory]);
+
+  const handleSelectSuggestion = useCallback(
+    (sug: SearchSuggestion) => {
+      setIsSearchFocused(false);
+
+      if (sug.type === 'center') {
+        const center = sug.center;
+        if (center) {
+          const [safeLat, safeLng] = resolveAddressCoordinates(
+            center.address,
+            center.assessment_center,
+            extractMunicipality(center.address, center.assessment_center),
+            center.latitude,
+            center.longitude
+          );
+          setSelectedCenter({
+            ...center,
+            latitude: safeLat,
+            longitude: safeLng,
+          });
+        }
+        setSearchTerm(sug.title);
+        if (hasInteractiveMap) {
+          setMobileView('map');
+        }
+      } else if (sug.type === 'qualification') {
+        setSearchTerm(sug.title);
+        setSelectedCenter(null);
+      } else if (sug.type === 'municipality') {
+        if (sug.municipality) {
+          setSelectedMunicipality(sug.municipality);
+        }
+        setSearchTerm('');
+        setSelectedCenter(null);
+      }
+    },
+    [hasInteractiveMap]
+  );
+
   const handleSelectMapFromCard = useCallback(
     (item: UnifiedDirectoryItem) => {
-      const match = activeMapSource.find((c) => c.id === item.id);
-      if (match) setSelectedCenter(match);
+      let match = activeMapSource.find((c) => c.id === item.id);
+      if (!match) {
+        match = activeMapSource.find(
+          (c) => c.assessment_center.toLowerCase() === item.name.toLowerCase()
+        );
+      }
+      if (match) {
+        const [safeLat, safeLng] = resolveAddressCoordinates(
+          match.address,
+          match.assessment_center,
+          extractMunicipality(match.address, match.assessment_center),
+          match.latitude,
+          match.longitude
+        );
+        setSelectedCenter({
+          ...match,
+          latitude: safeLat,
+          longitude: safeLng,
+        });
+      } else {
+        const [safeLat, safeLng] = resolveAddressCoordinates(
+          item.address || item.municipality,
+          item.name,
+          item.municipality,
+          item.latitude,
+          item.longitude
+        );
+        setSelectedCenter({
+          id: item.id,
+          assessment_center: item.name,
+          address: item.address || item.municipality,
+          latitude: safeLat,
+          longitude: safeLng,
+          sectors: item.sector ? [item.sector] : [],
+          qualifications: item.courses.map((c, idx) => ({
+            accreditation_id: `${item.id}-qual-${idx}`,
+            qualification_title: c.title,
+            sector: c.sector,
+            accreditation_number: c.regNo || '',
+            status_badge: (c.status as any) || 'Active',
+            valid_until: c.validUntil || '',
+            reg_type: c.status,
+            duration: c.duration,
+          })),
+          status_badge: (item.status as any) || 'Active',
+        });
+      }
       setMobileView('map');
     },
     [activeMapSource]
@@ -868,7 +1094,7 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
 
           {/* Search Input + Mobile Filters Button */}
           <div className="flex items-center gap-2 flex-1 min-w-0">
-            <div className="relative flex-1 min-w-0">
+            <div ref={searchContainerRef} className="relative flex-1 min-w-0">
               <MaterialIcon
                 name="search"
                 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -880,6 +1106,16 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
                 aria-label={`Search ${activeCategoryMeta.title.toLowerCase()}`}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
+                onFocus={() => setIsSearchFocused(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setIsSearchFocused(false);
+                    searchInputRef.current?.blur();
+                  } else if (e.key === 'Enter' && isSearchFocused && searchSuggestions.length > 0) {
+                    e.preventDefault();
+                    handleSelectSuggestion(searchSuggestions[0]);
+                  }
+                }}
                 placeholder={activeCategoryMeta.placeholder}
                 className="w-full h-9 bg-white border border-slate-300 rounded-md pl-9 pr-8 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
               />
@@ -902,6 +1138,46 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
                 >
                   <MaterialIcon name="close" className="w-4 h-4" />
                 </button>
+              )}
+
+              {/* Suggestions Dropdown based on actual registry records */}
+              {isSearchFocused && searchSuggestions.length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1.5 z-[1000] bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100 max-h-[320px] overflow-y-auto">
+                  <div className="px-3 py-1.5 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
+                    <span>{searchTerm.trim() ? 'Record Suggestions' : 'Quick Suggestions'}</span>
+                    <span className="text-[9px] font-normal text-slate-400">Select to locate</span>
+                  </div>
+                  {searchSuggestions.map((sug) => (
+                    <button
+                      key={sug.id}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => handleSelectSuggestion(sug)}
+                      className="w-full text-left px-3 py-2 hover:bg-blue-50/70 active:bg-blue-100/70 transition-colors flex items-center gap-2.5 group cursor-pointer"
+                    >
+                      <div className="w-7 h-7 rounded-md bg-slate-100 group-hover:bg-blue-100 flex items-center justify-center shrink-0 transition-colors text-slate-500 group-hover:text-blue-600">
+                        <MaterialIcon name={sug.icon} className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs sm:text-sm font-semibold text-slate-900 group-hover:text-blue-700 truncate">
+                            {sug.title}
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded border font-medium shrink-0 bg-slate-50 text-slate-600 border-slate-200">
+                            {sug.badge}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                          {sug.subtitle}
+                        </p>
+                      </div>
+                      <MaterialIcon
+                        name="arrow_forward"
+                        className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                      />
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
 

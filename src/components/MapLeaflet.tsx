@@ -15,7 +15,7 @@ interface MapLeafletProps {
 }
 
 // Default viewport coordinates: Davao del Sur provincial anchor (Digos City)
-const DAVAO_CENTER: [number, number] = [6.7500, 125.3500];
+const DAVAO_CENTER: [number, number] = [6.75, 125.35];
 const DEFAULT_ZOOM = 9;
 
 // Coordinate bounds envelope for Davao del Sur & adjacent Region XI area
@@ -49,7 +49,8 @@ export default function MapLeaflet({
       mapInstanceRef.current = map;
 
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        attribution:
+          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 18,
       }).addTo(map);
     }
@@ -57,7 +58,7 @@ export default function MapLeaflet({
     const map = mapInstanceRef.current;
 
     // Clear old markers
-    Object.values(markersRef.current).forEach(marker => marker.remove());
+    Object.values(markersRef.current).forEach((marker) => marker.remove());
     markersRef.current = {};
 
     // Custom Icon Generator showing qualifications count with pulsing active pin
@@ -73,7 +74,9 @@ export default function MapLeaflet({
         className: 'custom-leaflet-marker',
         html: `
           <div style="position: relative; display: flex; align-items: center; justify-content: center; width: ${size}px; height: ${size}px;">
-            ${isSelected ? `
+            ${
+              isSelected
+                ? `
               <div style="
                 position: absolute;
                 inset: -6px;
@@ -89,7 +92,9 @@ export default function MapLeaflet({
                 background-color: rgba(2, 132, 199, 0.35);
                 pointer-events: none;
               "></div>
-            ` : ''}
+            `
+                : ''
+            }
             <div style="
               position: relative;
               z-index: 10;
@@ -98,7 +103,11 @@ export default function MapLeaflet({
               height: ${size}px;
               border-radius: 50%;
               border: 2.5px solid white;
-              box-shadow: ${isSelected ? '0 0 0 3px rgba(0, 56, 168, 0.4), 0 8px 20px rgba(0, 56, 168, 0.45)' : '0 4px 12px rgba(15, 42, 86, 0.35)'};
+              box-shadow: ${
+                isSelected
+                  ? '0 0 0 3px rgba(0, 56, 168, 0.4), 0 8px 20px rgba(0, 56, 168, 0.45)'
+                  : '0 4px 12px rgba(15, 42, 86, 0.35)'
+              };
               display: flex;
               align-items: center;
               justify-content: center;
@@ -112,7 +121,7 @@ export default function MapLeaflet({
           </div>
         `,
         iconSize: [size, size],
-        iconAnchor: [size / 2, size / 2]
+        iconAnchor: [size / 2, size / 2],
       });
     };
 
@@ -120,31 +129,36 @@ export default function MapLeaflet({
     const bounds = L.latLngBounds([]);
     let validDavaoPinsCount = 0;
 
-    centers.forEach(center => {
-      if (center.latitude && center.longitude) {
-        const lat = Number(center.latitude);
-        const lon = Number(center.longitude);
+    centers.forEach((center) => {
+      const rawLat = center.latitude;
+      const rawLon = center.longitude;
+      const lat = Number(rawLat);
+      const lon = Number(rawLon);
 
-        // Clamping check: Only pin markers within valid Davao Region bounds
-        const isWithinDavaoRegion = 
-          !isNaN(lat) && !isNaN(lon) &&
-          lat >= DAVAO_REGION_BOUNDS.minLat && lat <= DAVAO_REGION_BOUNDS.maxLat &&
-          lon >= DAVAO_REGION_BOUNDS.minLng && lon <= DAVAO_REGION_BOUNDS.maxLng;
+      // Strict validation: Reject NaN, Infinity, and out-of-region coordinates
+      const isValidCoord =
+        Number.isFinite(lat) &&
+        Number.isFinite(lon) &&
+        !Number.isNaN(lat) &&
+        !Number.isNaN(lon) &&
+        lat >= DAVAO_REGION_BOUNDS.minLat &&
+        lat <= DAVAO_REGION_BOUNDS.maxLat &&
+        lon >= DAVAO_REGION_BOUNDS.minLng &&
+        lon <= DAVAO_REGION_BOUNDS.maxLng;
 
-        if (isWithinDavaoRegion) {
-          const isSelected = selectedCenter?.id === center.id;
-          const marker = L.marker([lat, lon], {
-            icon: createCustomIcon(center.status_badge, center.qualifications.length, isSelected),
-            zIndexOffset: isSelected ? 1000 : 0
-          }).addTo(map);
+      if (isValidCoord) {
+        const isSelected = selectedCenter?.id === center.id;
+        const marker = L.marker([lat, lon], {
+          icon: createCustomIcon(center.status_badge, center.qualifications.length, isSelected),
+          zIndexOffset: isSelected ? 1000 : 0,
+        }).addTo(map);
 
-          const cleanCenterTitle = formatInstitutionName(center.assessment_center);
-          const directionsQuery = encodeURIComponent(
-            center.address
-              ? `${cleanCenterTitle}, ${center.address}`
-              : `${lat},${lon}`
-          );
-          const qualificationsListHtml = center.qualifications.map(q => {
+        const cleanCenterTitle = formatInstitutionName(center.assessment_center);
+        const directionsQuery = encodeURIComponent(
+          center.address ? `${cleanCenterTitle}, ${center.address}` : `${lat},${lon}`
+        );
+        const qualificationsListHtml = center.qualifications
+          .map((q) => {
             const metaRight = q.valid_until
               ? `<span>Valid: ${formatReadableDate(q.valid_until)}</span>`
               : q.reg_type
@@ -159,83 +173,144 @@ export default function MapLeaflet({
               </div>
             </div>
           `;
-          }).join('');
+          })
+          .join('');
 
-          const popupContent = `
-            <div style="min-width: 260px; max-width: 320px; font-family: inherit; padding: 4px;">
-              <div style="font-size: 10px; font-weight: 600; color: #1d4ed8; text-transform: uppercase; margin-bottom: 2px;">
-                ${center.sectors.slice(0, 2).join(' • ')}
-              </div>
-              <div style="font-size: 13px; font-weight: 600; color: #0f172a; margin-bottom: 4px; line-height: 1.3;">
-                ${cleanCenterTitle}
-              </div>
-              <div style="font-size: 11px; color: #475569; margin-bottom: 6px;">
-                ${center.address}
-              </div>
-              
-              <div style="font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 4px; border-top: 1px solid #f1f5f9; padding-top: 6px;">
-                Accredited Qualifications (${center.qualifications.length})
-              </div>
-              <div style="max-height: 160px; overflow-y: auto; margin-bottom: 8px;">
-                ${qualificationsListHtml}
-              </div>
-
-              <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 6px;">
-                <span style="
-                  padding: 2px 8px;
-                  border-radius: 9999px;
-                  font-size: 10px;
-                  font-weight: 700;
-                  background-color: ${center.status_badge === 'Active' ? '#dcfce7' : center.status_badge === 'Expiring Soon' ? '#fef3c7' : '#fee2e2'};
-                  color: ${center.status_badge === 'Active' ? '#15803d' : center.status_badge === 'Expiring Soon' ? '#b45309' : '#b91c1c'};
-                ">
-                  ${entityType === 'training' ? 'Registered TVI' : center.status_badge}
-                </span>
-                <a href="https://www.google.com/maps/search/?api=1&query=${directionsQuery}" target="_blank" rel="noreferrer" style="font-size: 11px; color: #0284C7; text-decoration: none; font-weight: 700;">
-                  Directions &rarr;
-                </a>
-              </div>
+        const popupContent = `
+          <div style="min-width: 260px; max-width: 320px; font-family: inherit; padding: 4px;">
+            <div style="font-size: 10px; font-weight: 600; color: #1d4ed8; text-transform: uppercase; margin-bottom: 2px;">
+              ${center.sectors.slice(0, 2).join(' • ')}
             </div>
-          `;
+            <div style="font-size: 13px; font-weight: 600; color: #0f172a; margin-bottom: 4px; line-height: 1.3;">
+              ${cleanCenterTitle}
+            </div>
+            <div style="font-size: 11px; color: #475569; margin-bottom: 6px;">
+              ${center.address}
+            </div>
+            
+            <div style="font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 4px; border-top: 1px solid #f1f5f9; padding-top: 6px;">
+              Accredited Qualifications (${center.qualifications.length})
+            </div>
+            <div style="max-height: 160px; overflow-y: auto; margin-bottom: 8px;">
+              ${qualificationsListHtml}
+            </div>
 
-          marker.bindPopup(popupContent);
-          marker.on('click', () => {
-            onSelectCenter(center);
-          });
+            <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 6px;">
+              <span style="
+                padding: 2px 8px;
+                border-radius: 9999px;
+                font-size: 10px;
+                font-weight: 700;
+                background-color: ${
+                  center.status_badge === 'Active'
+                    ? '#dcfce7'
+                    : center.status_badge === 'Expiring Soon'
+                      ? '#fef3c7'
+                      : '#fee2e2'
+                };
+                color: ${
+                  center.status_badge === 'Active'
+                    ? '#15803d'
+                    : center.status_badge === 'Expiring Soon'
+                      ? '#b45309'
+                      : '#b91c1c'
+                };
+              ">
+                ${entityType === 'training' ? 'Registered TVI' : center.status_badge}
+              </span>
+              <a href="https://www.google.com/maps/search/?api=1&query=${directionsQuery}" target="_blank" rel="noreferrer" style="font-size: 11px; color: #0284C7; text-decoration: none; font-weight: 700;">
+                Directions &rarr;
+              </a>
+            </div>
+          </div>
+        `;
 
-          markersRef.current[center.id] = marker;
-          bounds.extend([lat, lon]);
-          validDavaoPinsCount++;
-        }
+        marker.bindPopup(popupContent);
+        marker.on('click', () => {
+          onSelectCenter(center);
+        });
+
+        markersRef.current[center.id] = marker;
+        bounds.extend([lat, lon]);
+        validDavaoPinsCount++;
       }
     });
 
-    // Auto-fit to Davao del Sur bounds only if pins exist and no specific center is selected
-    if (validDavaoPinsCount > 0 && !selectedCenter) {
-      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
-    } else if (!selectedCenter) {
-      map.setView(DAVAO_CENTER, DEFAULT_ZOOM);
-    }
+    // Auto-fit to Davao del Sur bounds with container dimension and bounds check
+    const fitMap = () => {
+      if (!mapInstanceRef.current) return;
+      try {
+        mapInstanceRef.current.invalidateSize();
+        const size = mapInstanceRef.current.getSize();
+        if (validDavaoPinsCount > 0 && !selectedCenter && size.x > 0 && size.y > 0 && bounds.isValid()) {
+          mapInstanceRef.current.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
+        } else if (!selectedCenter) {
+          mapInstanceRef.current.setView(DAVAO_CENTER, DEFAULT_ZOOM);
+        }
+      } catch {
+        try {
+          mapInstanceRef.current.setView(DAVAO_CENTER, DEFAULT_ZOOM);
+        } catch {}
+      }
+    };
+
+    fitMap();
+    const timer = setTimeout(fitMap, 200);
+    return () => clearTimeout(timer);
   }, [centers, selectedCenter, entityType, onSelectCenter]);
 
-  // Smoothly fly to selected center
+  // Smoothly fly to selected center with NaN and bounds guard
   useEffect(() => {
-    if (selectedCenter && mapInstanceRef.current && selectedCenter.latitude && selectedCenter.longitude) {
-      const lat = Number(selectedCenter.latitude);
-      const lon = Number(selectedCenter.longitude);
-      mapInstanceRef.current.flyTo([lat, lon], 14, { duration: 1.0 });
-      const marker = markersRef.current[selectedCenter.id];
-      if (marker) {
-        marker.openPopup();
+    if (selectedCenter && mapInstanceRef.current) {
+      const rawLat = selectedCenter.latitude;
+      const rawLon = selectedCenter.longitude;
+      const lat = Number(rawLat);
+      const lon = Number(rawLon);
+
+      const isValid =
+        Number.isFinite(lat) &&
+        Number.isFinite(lon) &&
+        !Number.isNaN(lat) &&
+        !Number.isNaN(lon) &&
+        lat >= DAVAO_REGION_BOUNDS.minLat &&
+        lat <= DAVAO_REGION_BOUNDS.maxLat &&
+        lon >= DAVAO_REGION_BOUNDS.minLng &&
+        lon <= DAVAO_REGION_BOUNDS.maxLng;
+
+      if (isValid) {
+        try {
+          mapInstanceRef.current.invalidateSize();
+          mapInstanceRef.current.flyTo([lat, lon], 14, { duration: 1.0 });
+          const marker =
+            markersRef.current[selectedCenter.id] ||
+            Object.values(markersRef.current).find((m) => {
+              const mPos = m.getLatLng();
+              return Math.abs(mPos.lat - lat) < 0.0001 && Math.abs(mPos.lng - lon) < 0.0001;
+            });
+          if (marker) {
+            marker.openPopup();
+          }
+        } catch {
+          try {
+            mapInstanceRef.current.setView([lat, lon], 14);
+          } catch {}
+        }
       }
     }
   }, [selectedCenter]);
 
-  // Resize observer to ensure Leaflet renders full-bleed tiles upon flex resize
+  // Resize observer to ensure Leaflet renders full-bleed tiles upon flex resize or tab switches
   useEffect(() => {
     if (!mapContainerRef.current) return;
     const observer = new ResizeObserver(() => {
-      mapInstanceRef.current?.invalidateSize();
+      try {
+        if (mapInstanceRef.current && mapContainerRef.current) {
+          const { clientWidth, clientHeight } = mapContainerRef.current;
+          if (clientWidth > 0 && clientHeight > 0) {
+            mapInstanceRef.current.invalidateSize();
+          }
+        }
+      } catch {}
     });
     observer.observe(mapContainerRef.current);
     return () => {

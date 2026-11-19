@@ -11,7 +11,6 @@ interface NavTabItem {
   label: string;
   href: string;
   icon: MaterialIconName;
-  description: string;
 }
 
 const NAV_ITEMS: NavTabItem[] = [
@@ -20,35 +19,30 @@ const NAV_ITEMS: NavTabItem[] = [
     label: 'Home',
     href: '/',
     icon: 'home',
-    description: 'Registry overview & provincial telemetry',
   },
   {
     id: 'assessment',
     label: 'Assessment Centers',
     href: '/assessment-centers',
     icon: 'domain',
-    description: 'Accredited competency assessment venues',
   },
   {
     id: 'training',
     label: 'Training Centers',
     href: '/training-centers',
     icon: 'school',
-    description: 'WTR & RTP registered TVI institutions',
   },
   {
     id: 'assessor',
     label: 'Assessors & Trainers',
     href: '/assessors-trainers',
     icon: 'badge',
-    description: 'Certified TVET practitioners & instructors',
   },
   {
     id: 'search',
     label: 'Search',
     href: '/search',
     icon: 'search',
-    description: 'Unified cross-registry query & filter',
   },
 ];
 
@@ -177,12 +171,8 @@ export default function Navbar() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full bg-white border-b border-slate-200 shadow-xl px-4 py-4 space-y-3 max-h-[calc(100vh-80px)] overflow-y-auto"
+            className="w-full bg-white border-b border-slate-200 shadow-xl px-4 py-3 space-y-2 max-h-[calc(100vh-80px)] overflow-y-auto"
           >
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2">
-              Directory Navigation
-            </div>
-
             <div className="space-y-1">
               {NAV_ITEMS.map((item) => {
                 const isActive = activeId === item.id;
@@ -191,47 +181,44 @@ export default function Navbar() {
                     key={item.id}
                     href={item.href}
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className={`flex items-start gap-3 p-2.5 rounded-lg transition-colors ${isActive
-                      ? 'bg-blue-50/80 text-[#1D4ED8]'
-                      : 'hover:bg-slate-50 text-slate-800'
-                      }`}
+                    className={`flex items-center gap-3 p-2.5 rounded-lg transition-colors ${
+                      isActive
+                        ? 'bg-blue-50/80 text-[#1D4ED8]'
+                        : 'hover:bg-slate-50 text-slate-800'
+                    }`}
                   >
                     <div
-                      className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${isActive
-                        ? 'bg-[#1D4ED8] text-white'
-                        : 'bg-slate-100 text-slate-600'
-                        }`}
+                      className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${
+                        isActive
+                          ? 'bg-[#1D4ED8] text-white'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
                     >
                       <MaterialIcon name={item.icon} className="w-4 h-4" />
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold flex items-center gap-2">
-                        <span>{item.label}</span>
-                        {isActive && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#1D4ED8] text-white">
-                            Current
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        {item.description}
-                      </div>
-                    </div>
+                    <span className="text-sm font-semibold">{item.label}</span>
+                    {isActive && (
+                      <span className="ml-auto px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#1D4ED8] text-white">
+                        Current
+                      </span>
+                    )}
                   </Link>
                 );
               })}
-            </div>
 
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between px-2 text-xs text-slate-500">
-              <Link
-                href="/login"
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="font-medium text-[#1D4ED8] hover:underline inline-flex items-center gap-1"
-              >
-                <MaterialIcon name="lock" className="w-3.5 h-3.5" />
-                <span>Curator / Staff Portal</span>
-              </Link>
-              <span className="font-mono text-[11px] text-slate-400">Davao del Sur</span>
+              {/* Login positioned cleanly below Search */}
+              <div className="pt-2 border-t border-slate-100 mt-2">
+                <Link
+                  href="/login"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center gap-3 p-2.5 rounded-lg text-slate-800 hover:bg-slate-50 transition-colors font-semibold"
+                >
+                  <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0 bg-slate-100 text-slate-600">
+                    <MaterialIcon name="login" className="w-4 h-4" />
+                  </div>
+                  <span className="text-sm">Login</span>
+                </Link>
+              </div>
             </div>
           </div>
         </div>
