@@ -30,7 +30,7 @@ export default function Footer() {
               </span>
               <span className="inline-flex items-baseline gap-1">
                 <span className="font-extrabold text-sm text-white tracking-tight">
-                  TVET-Connect
+                  TVET-<span style={{ color: "#D71313" }}>Connect</span>
                 </span>
                 <span className="font-bold text-xs text-sky-400 tracking-tight">
                   DavSur
@@ -72,7 +72,7 @@ export default function Footer() {
 
         <div className="border-t border-slate-800 mt-6 pt-5 flex flex-col sm:flex-row justify-between items-center text-[11px] text-slate-400 gap-2">
           <span>
-            &copy; {new Date().getFullYear()} TVET-Connect DavSur &middot; Davao del Sur, Philippines
+            &copy; {new Date().getFullYear()} TVET-<span style={{ color: "#D71313" }}>Connect</span> DavSur &middot; Davao del Sur, Philippines
           </span>
           <span className="font-mono">DPA RA 10173 Compliant</span>
         </div>
