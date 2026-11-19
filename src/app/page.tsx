@@ -48,17 +48,17 @@ const LGU_METADATA: {
   name: (typeof DAVSUR_MUNICIPALITIES)[number];
   district: '1st' | '2nd';
 }[] = [
-  { name: 'Digos City', district: '1st' },
-  { name: 'Bansalan', district: '1st' },
-  { name: 'Sta. Cruz', district: '1st' },
-  { name: 'Matanao', district: '1st' },
-  { name: 'Hagonoy', district: '1st' },
-  { name: 'Magsaysay', district: '1st' },
-  { name: 'Padada', district: '2nd' },
-  { name: 'Malalag', district: '2nd' },
-  { name: 'Kiblawan', district: '2nd' },
-  { name: 'Sulop', district: '2nd' },
-];
+    { name: 'Digos City', district: '1st' },
+    { name: 'Bansalan', district: '1st' },
+    { name: 'Sta. Cruz', district: '1st' },
+    { name: 'Matanao', district: '1st' },
+    { name: 'Hagonoy', district: '1st' },
+    { name: 'Magsaysay', district: '1st' },
+    { name: 'Padada', district: '2nd' },
+    { name: 'Malalag', district: '2nd' },
+    { name: 'Kiblawan', district: '2nd' },
+    { name: 'Sulop', district: '2nd' },
+  ];
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -273,7 +273,7 @@ export default function HomePage() {
 
               <div className="space-y-1.5 sm:space-y-2.5">
                 <h1 className="text-2xl sm:text-4xl lg:text-[2.6rem] xl:text-[2.85rem] font-extrabold tracking-tight text-slate-950 leading-tight">
-                  Davao del Sur TVET Directory
+                  Davao del Sur <span className="text-[#D71313]">TVET</span> Directory
                 </h1>
                 <p className="text-xs sm:text-sm lg:text-base text-slate-600 max-w-xl">
                   Accredited assessment venues, training institutions, and certified practitioners
@@ -285,18 +285,16 @@ export default function HomePage() {
               <div className="relative">
                 <form
                   onSubmit={handleSearchSubmit}
-                  className={`w-full bg-white rounded-xl border transition-all duration-200 flex flex-col sm:flex-row items-stretch overflow-hidden ${
-                    isSearchFocused
-                      ? 'border-[#1D4ED8] ring-4 ring-[#1D4ED8]/10 shadow-md shadow-slate-900/5'
-                      : 'border-slate-300/90 shadow-xs hover:border-slate-400'
-                  }`}
+                  className={`w-full bg-white rounded-xl border transition-all duration-200 flex flex-col sm:flex-row items-stretch overflow-hidden ${isSearchFocused
+                    ? 'border-[#1D4ED8] ring-4 ring-[#1D4ED8]/10 shadow-md shadow-slate-900/5'
+                    : 'border-slate-300/90 shadow-xs hover:border-slate-400'
+                    }`}
                 >
                   <div className="flex-1 flex items-center px-3 sm:px-3.5 min-w-0">
                     <MaterialIcon
                       name="search"
-                      className={`w-4 h-4 mr-2 shrink-0 transition-colors ${
-                        isSearchFocused ? 'text-[#1D4ED8]' : 'text-slate-400'
-                      }`}
+                      className={`w-4 h-4 mr-2 shrink-0 transition-colors ${isSearchFocused ? 'text-[#1D4ED8]' : 'text-slate-400'
+                        }`}
                     />
                     <input
                       type="text"
@@ -425,12 +423,9 @@ export default function HomePage() {
                 {/* Header: Status Beacon & Total Active Records Badge */}
                 <div className="px-4 sm:px-5 py-3 sm:py-3.5 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                    </span>
-                    <span className="text-xs sm:text-sm font-bold text-slate-800 tracking-tight">
-                      Registry Summary
+                    <MaterialIcon name="analytics" className="w-4 h-4 text-[#1D4ED8] shrink-0" />
+                    <span className="text-xl sm:text-sm font-bold text-slate-800 tracking-tight">
+                      Summary
                     </span>
                   </div>
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50 text-[#1D4ED8] border border-blue-100 font-mono text-xs font-semibold">
@@ -630,11 +625,10 @@ export default function HomePage() {
                             className="py-1 focus-visible:outline-none cursor-pointer"
                           >
                             <span
-                              className={`h-1 rounded-full transition-all block ${
-                                isCurrent
-                                  ? 'w-5 bg-[#1D4ED8]'
-                                  : 'w-1.5 bg-slate-300 hover:bg-slate-400'
-                              }`}
+                              className={`h-1 rounded-full transition-all block ${isCurrent
+                                ? 'w-5 bg-[#1D4ED8]'
+                                : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                                }`}
                             />
                           </button>
                         );
@@ -655,7 +649,7 @@ export default function HomePage() {
             aria-label="Explore TVET Directory"
             className="group inline-flex flex-col items-center gap-1 text-[11px] font-medium tracking-wider uppercase text-slate-400 hover:text-[#1D4ED8] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-md px-3 py-1 cursor-pointer"
           >
-            <span>Explore Directory</span>
+            <span style={{ color: '#D71313' }}>Explore Directory</span>
             <motion.div
               animate={prefersReducedMotion ? undefined : { y: [0, 4, 0] }}
               transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
@@ -721,11 +715,10 @@ export default function HomePage() {
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`relative px-2.5 sm:px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-600 whitespace-nowrap shrink-0 flex-1 sm:flex-initial ${
-                    isActive
-                      ? 'text-white font-semibold'
-                      : 'text-slate-600 hover:text-slate-900 font-medium'
-                  }`}
+                  className={`relative px-2.5 sm:px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-600 whitespace-nowrap shrink-0 flex-1 sm:flex-initial ${isActive
+                    ? 'text-white font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 font-medium'
+                    }`}
                 >
                   {isActive && (
                     <motion.span
@@ -744,9 +737,8 @@ export default function HomePage() {
                       <span className="hidden sm:inline">{tab.label}</span>
                     </span>
                     <span
-                      className={`font-mono text-[10px] sm:text-[11px] tabular-nums ${
-                        isActive ? 'text-blue-100' : 'text-slate-400'
-                      }`}
+                      className={`font-mono text-[10px] sm:text-[11px] tabular-nums ${isActive ? 'text-blue-100' : 'text-slate-400'
+                        }`}
                     >
                       {tab.count.toLocaleString()}
                     </span>
@@ -1106,11 +1098,10 @@ export default function HomePage() {
                         key={d.id}
                         type="button"
                         onClick={() => setDistrictFilter(d.id)}
-                        className={`px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-slate-900 text-white font-semibold'
-                            : 'text-slate-600 hover:text-slate-900 font-medium'
-                        }`}
+                        className={`px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${isActive
+                          ? 'bg-slate-900 text-white font-semibold'
+                          : 'text-slate-600 hover:text-slate-900 font-medium'
+                          }`}
                       >
                         {d.label}
                       </button>

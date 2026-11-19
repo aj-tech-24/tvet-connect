@@ -99,7 +99,7 @@ export default function Navbar() {
               />
               <span className="inline-flex items-baseline gap-1 sm:gap-1.5">
                 <span className="text-base sm:text-xl font-extrabold tracking-tight text-[#0F172A]">
-                  TVET-Connect
+                  TVET-<span style={{ color: "#D71313" }}>Connect</span>
                 </span>
                 <span className="text-xs sm:text-base font-bold tracking-tight text-[#1D4ED8]">
                   DavSur
@@ -120,17 +120,15 @@ export default function Navbar() {
                   key={item.id}
                   href={item.href}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`relative inline-flex items-center gap-1.5 h-full px-3 text-sm whitespace-nowrap transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-inset ${
-                    isActive
-                      ? 'font-semibold text-[#1D4ED8]'
-                      : 'font-medium text-slate-600 hover:text-slate-900'
-                  }`}
+                  className={`relative inline-flex items-center gap-1.5 h-full px-3 text-sm whitespace-nowrap transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-inset ${isActive
+                    ? 'font-semibold text-[#1D4ED8]'
+                    : 'font-medium text-slate-600 hover:text-slate-900'
+                    }`}
                 >
                   <MaterialIcon
                     name={item.icon}
-                    className={`w-[18px] h-[18px] shrink-0 transition-colors ${
-                      isActive ? 'text-[#1D4ED8]' : 'text-slate-400'
-                    }`}
+                    className={`w-[18px] h-[18px] shrink-0 transition-colors ${isActive ? 'text-[#1D4ED8]' : 'text-slate-400'
+                      }`}
                   />
                   <span>{item.label}</span>
                   {isActive && (
@@ -193,18 +191,16 @@ export default function Navbar() {
                     key={item.id}
                     href={item.href}
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className={`flex items-start gap-3 p-2.5 rounded-lg transition-colors ${
-                      isActive
-                        ? 'bg-blue-50/80 text-[#1D4ED8]'
-                        : 'hover:bg-slate-50 text-slate-800'
-                    }`}
+                    className={`flex items-start gap-3 p-2.5 rounded-lg transition-colors ${isActive
+                      ? 'bg-blue-50/80 text-[#1D4ED8]'
+                      : 'hover:bg-slate-50 text-slate-800'
+                      }`}
                   >
                     <div
-                      className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${
-                        isActive
-                          ? 'bg-[#1D4ED8] text-white'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
+                      className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${isActive
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'bg-slate-100 text-slate-600'
+                        }`}
                     >
                       <MaterialIcon name={item.icon} className="w-4 h-4" />
                     </div>

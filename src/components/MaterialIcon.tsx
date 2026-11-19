@@ -33,6 +33,8 @@ export type MaterialIconName =
   | 'visibility_off'
   | 'error_outline'
   | 'fact_check'
+  | 'analytics'
+  | 'bar_chart'
   | 'precision_manufacturing'
   | 'directions_car'
   | 'restaurant'
@@ -172,6 +174,12 @@ export default function MaterialIcon({
         return (
           <path d="M20 3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H4V5h16v14zM19.41 10.42 17.99 9l-3.17 3.17-1.41-1.42L12 12.16 14.82 15l4.59-4.58zM5 7h5v2H5V7zm0 4h5v2H5v-2zm0 4h5v2H5v-2z" />
         );
+      case 'analytics':
+        return (
+          <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-5h2v5zm4 0h-2v-8h2v8zm4 0h-2v-3h2v3z" />
+        );
+      case 'bar_chart':
+        return <path d="M4 9h4v11H4zm12 4h4v7h-4zm-6-9h4v16h-4z" />;
       case 'precision_manufacturing':
         return (
           <path d="M19.93 8.21a4.504 4.504 0 0 0-5.86-5.21l1.92 1.92-1.41 1.41-1.92-1.92a4.504 4.504 0 0 0 5.21 5.86l1.06-.99v1.72h2V7.21l-1 1zM6 18c-.55 0-1 .45-1 1v1H3v2h18v-2h-2v-1c0-.55-.45-1-1-1H8.82l2.58-6.45 2.86 1.91 1.11-1.66-4.1-2.73 1.47-1.47a1.996 1.996 0 0 0-2.83-2.83L5.67 8.99A2.99 2.99 0 0 0 5 10.89c0 .57.16 1.13.47 1.61l1.02 1.59L4.7 18.55c.39-.34.82-.55 1.3-.55z" />
