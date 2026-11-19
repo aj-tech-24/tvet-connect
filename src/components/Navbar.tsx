@@ -74,7 +74,7 @@ export default function Navbar() {
   const activeId = resolveActiveNavId(pathname);
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-[#FFFFFF] border-b border-[#E2E8F0]">
+    <header className="sticky top-0 z-50 w-full bg-[#FFFFFF] border-b border-[#E2E8F0] shadow-xs">
       <div className="w-full px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between lg:grid lg:grid-cols-[1fr_auto_1fr] h-14 sm:h-16 gap-3 sm:gap-4">
           {/* Left: Brand Logo + Wordmark */}
@@ -167,11 +167,11 @@ export default function Navbar() {
       {isMobileMenuOpen && (
         <div
           onClick={() => setIsMobileMenuOpen(false)}
-          className="lg:hidden fixed inset-x-0 top-14 sm:top-16 bottom-0 z-50 bg-[#0F172A]/40 backdrop-blur-xs flex flex-col justify-start"
+          className="lg:hidden fixed inset-x-0 top-14 sm:top-16 bottom-0 z-[100] bg-slate-900/40 backdrop-blur-xs flex flex-col justify-start"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full bg-white border-b border-slate-200 shadow-xl px-4 py-3 space-y-2 max-h-[calc(100vh-80px)] overflow-y-auto"
+            className="w-full bg-white border-b border-slate-200 shadow-2xl px-4 pt-3 pb-6 space-y-2 max-h-[calc(100dvh-3.5rem)] sm:max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain"
           >
             <div className="space-y-1">
               {NAV_ITEMS.map((item) => {
@@ -181,14 +181,14 @@ export default function Navbar() {
                     key={item.id}
                     href={item.href}
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors ${
+                    className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
                       isActive
                         ? 'bg-blue-50/80 text-[#1D4ED8]'
                         : 'hover:bg-slate-50 text-slate-800'
                     }`}
                   >
                     <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${
                         isActive
                           ? 'bg-[#1D4ED8] text-white'
                           : 'bg-slate-100 text-slate-600'

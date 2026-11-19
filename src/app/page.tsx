@@ -228,7 +228,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="w-full bg-white overflow-x-hidden">
+    <div className="w-full bg-white overflow-x-clip">
       {/* 1. FULL-VIEWPORT HERO + METRICS-FIRST REGISTRY SHOWCASE */}
       <section
         ref={heroSectionRef}
