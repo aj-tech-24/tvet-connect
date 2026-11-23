@@ -65,11 +65,15 @@ export async function ensureQualificationId(
 ): Promise<string> {
   const validSectorId = sanitizeUuid(sectorId, 'Sector ID', true)!;
   const cleanTitle = sanitizeString(rawTitle, 250, 'Qualification title');
+  const normTitle = cleanTitle.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  // 1. Check exact or normalized match
   const existing = await queryDb(
     `SELECT id FROM qualifications
-     WHERE sector_id = $1::uuid AND LOWER(title) = LOWER($2)
+     WHERE LOWER(REGEXP_REPLACE(title, '[^a-zA-Z0-9]', '', 'g')) = $1
+     ORDER BY (sector_id = $2::uuid) DESC, created_at ASC
      LIMIT 1`,
-    [validSectorId, cleanTitle]
+    [normTitle, validSectorId]
   );
   if (existing.length > 0) {
     return existing[0].id;

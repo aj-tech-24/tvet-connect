@@ -159,6 +159,40 @@ export async function PUT(
       ? sanitizeOptionalString(rawBody.cancellation_reason, 500)
       : current.cancellation_reason;
 
+    // Verify new practitioner is certified if practitioner changed
+    if (practitioner_id !== current.practitioner_id) {
+      const assessorAccred = await queryDb(
+        `WITH target_qual AS (
+           SELECT id, title, LOWER(REGEXP_REPLACE(title, '[^a-zA-Z0-9]', '', 'g')) AS norm_title
+           FROM qualifications
+           WHERE id = $2::uuid
+         ),
+         matching_quals AS (
+           SELECT q.id
+           FROM qualifications q, target_qual t
+           WHERE q.id = t.id 
+              OR LOWER(REGEXP_REPLACE(q.title, '[^a-zA-Z0-9]', '', 'g')) = t.norm_title
+              OR LOWER(TRIM(q.title)) = LOWER(TRIM(t.title))
+         )
+         SELECT pa.id 
+         FROM practitioner_accreditations pa
+         JOIN practitioners p ON p.id = pa.practitioner_id
+         WHERE pa.practitioner_id = $1::uuid 
+           AND pa.qualification_id IN (SELECT id FROM matching_quals)
+           AND (p.is_assessor = TRUE OR pa.accreditation_number IS NOT NULL)`,
+        [practitioner_id, current.qualification_id]
+      );
+      if (assessorAccred.length === 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'The newly assigned assessor is not certified for this qualification.',
+          },
+          { status: 422, headers: rateHeaders }
+        );
+      }
+    }
+
     // Check if practitioner changed or date changed -> rerun conflict check
     if (
       (practitioner_id !== current.practitioner_id || assessment_date !== current.assessment_date) &&

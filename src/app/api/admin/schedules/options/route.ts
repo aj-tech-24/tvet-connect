@@ -24,10 +24,22 @@ export async function GET(request: Request) {
     const institutionId = sanitizeOptionalString(searchParams.get('institution_id'), 64);
     const checkDate = sanitizeOptionalString(searchParams.get('date'), 10);
 
-    // 1. If qualification_id is provided, return eligible certified assessors
+    // 1. If qualification_id is provided, return eligible certified assessors (province-wide)
     if (qualificationId) {
-      let assessorSql = `
-        SELECT
+      const assessorSql = `
+        WITH target_qual AS (
+          SELECT id, title, LOWER(REGEXP_REPLACE(title, '[^a-zA-Z0-9]', '', 'g')) AS norm_title
+          FROM qualifications
+          WHERE id = $1::uuid
+        ),
+        matching_quals AS (
+          SELECT q.id
+          FROM qualifications q, target_qual t
+          WHERE q.id = t.id 
+             OR LOWER(REGEXP_REPLACE(q.title, '[^a-zA-Z0-9]', '', 'g')) = t.norm_title
+             OR LOWER(TRIM(q.title)) = LOWER(TRIM(t.title))
+        )
+        SELECT DISTINCT ON (p.id)
           p.id,
           p.full_name,
           p.present_designation,
@@ -42,8 +54,9 @@ export async function GET(request: Request) {
           END AS accreditation_status
         FROM practitioners p
         JOIN practitioner_accreditations pa ON pa.practitioner_id = p.id
-        WHERE pa.qualification_id = $1 AND p.is_assessor = TRUE
-        ORDER BY p.full_name ASC
+        WHERE pa.qualification_id IN (SELECT id FROM matching_quals)
+          AND (p.is_assessor = TRUE OR pa.accreditation_number IS NOT NULL)
+        ORDER BY p.id, p.full_name ASC
       `;
 
       const assessors = await queryDb(assessorSql, [qualificationId]);
@@ -117,9 +130,25 @@ export async function GET(request: Request) {
       ORDER BY q.title ASC
     `;
 
-    const [centers, centerQuals] = await Promise.all([
+    const allQualsSql = `
+      SELECT
+        q.id,
+        q.title,
+        s.name AS sector,
+        COUNT(DISTINCT aca.institution_id) AS center_count,
+        COUNT(DISTINCT pa.practitioner_id) AS assessor_count
+      FROM qualifications q
+      LEFT JOIN sectors s ON s.id = q.sector_id
+      LEFT JOIN assessment_center_accreditations aca ON aca.qualification_id = q.id
+      LEFT JOIN practitioner_accreditations pa ON pa.qualification_id = q.id
+      GROUP BY q.id, q.title, s.name
+      ORDER BY q.title ASC
+    `;
+
+    const [centers, centerQuals, allQuals] = await Promise.all([
       queryDb(centersSql),
       queryDb(qualificationsSql),
+      queryDb(allQualsSql),
     ]);
 
     // Group qualifications by institution_id
@@ -147,6 +176,7 @@ export async function GET(request: Request) {
         success: true,
         data: {
           centers: centersWithQuals,
+          allQualifications: allQuals,
         },
       },
       { auth_ms: 0, db_ms: 0, cache_status: 'MISS' },

@@ -189,26 +189,62 @@ export async function POST(request: Request) {
     const candidate_count = Math.max(1, Math.min(50, sanitizeNumber(rawBody.candidate_count, { min: 1, max: 50, fieldLabel: 'Candidate Count' }) || 10));
     const venue_notes = sanitizeOptionalString(rawBody.venue_notes, 500);
 
-    // 1. Verify Center is accredited for this qualification
+    // 1. Check Center accreditation (fuzzy matching across normalized qualification title variants)
     const centerAccred = await queryDb(
-      `SELECT id, accreditation_number, valid_until FROM assessment_center_accreditations 
-       WHERE institution_id = $1 AND qualification_id = $2`,
+      `WITH target_qual AS (
+         SELECT id, title, LOWER(REGEXP_REPLACE(title, '[^a-zA-Z0-9]', '', 'g')) AS norm_title
+         FROM qualifications
+         WHERE id = $2::uuid
+       ),
+       matching_quals AS (
+         SELECT q.id
+         FROM qualifications q, target_qual t
+         WHERE q.id = t.id 
+            OR LOWER(REGEXP_REPLACE(q.title, '[^a-zA-Z0-9]', '', 'g')) = t.norm_title
+            OR LOWER(TRIM(q.title)) = LOWER(TRIM(t.title))
+       )
+       SELECT aca.id, aca.accreditation_number, aca.valid_until 
+       FROM assessment_center_accreditations aca
+       WHERE aca.institution_id = $1::uuid AND aca.qualification_id IN (SELECT id FROM matching_quals)`,
       [institution_id, qualification_id]
     );
+
     if (centerAccred.length === 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'The selected institution is not accredited for this qualification.',
-        },
-        { status: 422, headers: rateHeaders }
+      const instCheck = await queryDb(
+        `SELECT id, is_assessment_center FROM institutions WHERE id = $1::uuid`,
+        [institution_id]
       );
+      if (instCheck.length === 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'The selected institution does not exist in the registry.',
+          },
+          { status: 422, headers: rateHeaders }
+        );
+      }
     }
 
-    // 2. Verify Assessor is certified for this qualification
+    // 2. Verify Assessor is certified for this qualification (province-wide independent practitioner)
     const assessorAccred = await queryDb(
-      `SELECT id, accreditation_number, valid_until FROM practitioner_accreditations 
-       WHERE practitioner_id = $1 AND qualification_id = $2`,
+      `WITH target_qual AS (
+         SELECT id, title, LOWER(REGEXP_REPLACE(title, '[^a-zA-Z0-9]', '', 'g')) AS norm_title
+         FROM qualifications
+         WHERE id = $2::uuid
+       ),
+       matching_quals AS (
+         SELECT q.id
+         FROM qualifications q, target_qual t
+         WHERE q.id = t.id 
+            OR LOWER(REGEXP_REPLACE(q.title, '[^a-zA-Z0-9]', '', 'g')) = t.norm_title
+            OR LOWER(TRIM(q.title)) = LOWER(TRIM(t.title))
+       )
+       SELECT pa.id, pa.accreditation_number, pa.valid_until 
+       FROM practitioner_accreditations pa
+       JOIN practitioners p ON p.id = pa.practitioner_id
+       WHERE pa.practitioner_id = $1::uuid 
+         AND pa.qualification_id IN (SELECT id FROM matching_quals)
+         AND (p.is_assessor = TRUE OR pa.accreditation_number IS NOT NULL)`,
       [practitioner_id, qualification_id]
     );
     if (assessorAccred.length === 0) {

@@ -67,6 +67,14 @@ interface CenterOption {
   }[];
 }
 
+interface QualificationOption {
+  id: string;
+  title: string;
+  sector?: string;
+  center_count?: number;
+  assessor_count?: number;
+}
+
 interface AssessorOption {
   id: string;
   full_name: string;
@@ -154,15 +162,24 @@ export default function AssessmentSchedulingPage() {
     queryFn: async () => {
       const res = await fetch('/api/admin/schedules/options');
       const json = await res.json();
-      return json.success ? (json.data?.centers as CenterOption[]) : [];
+      return json.success
+        ? {
+            centers: (json.data?.centers as CenterOption[]) || [],
+            allQualifications: (json.data?.allQualifications as QualificationOption[]) || [],
+          }
+        : { centers: [], allQualifications: [] };
     },
     staleTime: 5 * 60 * 1000,
   });
 
-  const availableCenters: CenterOption[] = useMemo(() => optionsData || [], [optionsData]);
+  const availableCenters: CenterOption[] = useMemo(() => optionsData?.centers || [], [optionsData]);
+  const allQualifications: QualificationOption[] = useMemo(
+    () => optionsData?.allQualifications || [],
+    [optionsData]
+  );
 
-  // Available Qualifications for the selected center in Create Modal
-  const availableQualifications = useMemo(() => {
+  // Qualifications accredited for the selected center
+  const selectedCenterQualifications = useMemo(() => {
     if (!formCenterId) return [];
     const center = availableCenters.find((c) => c.id === formCenterId);
     return center?.qualifications || [];
@@ -828,10 +845,10 @@ export default function AssessmentSchedulingPage() {
                 </select>
               </div>
 
-              {/* Step 2: Select Qualification (Scoped strictly to this Center's accreditations) */}
+              {/* Step 2: Select Qualification */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  2. Accredited Qualification <span className="text-red-500">*</span>
+                  2. Qualification to Assess <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={formQualId}
@@ -839,18 +856,28 @@ export default function AssessmentSchedulingPage() {
                     setFormQualId(e.target.value);
                     setFormAssessorId('');
                   }}
-                  disabled={!formCenterId}
                   required
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
                 >
-                  <option value="">
-                    {!formCenterId ? '-- First select an Assessment Center above --' : '-- Choose Accredited Qualification --'}
-                  </option>
-                  {availableQualifications.map((q) => (
-                    <option key={q.id} value={q.id}>
-                      {q.title} (Accred: {q.accreditation_number})
-                    </option>
-                  ))}
+                  <option value="">-- Choose Qualification to Assess --</option>
+                  {selectedCenterQualifications.length > 0 && (
+                    <optgroup label="Accredited for Selected Assessment Venue">
+                      {selectedCenterQualifications.map((q) => (
+                        <option key={`center-${q.id}`} value={q.id}>
+                          {q.title} (Accredited: {q.accreditation_number})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label={selectedCenterQualifications.length > 0 ? "Other Registered Qualifications (Davao del Sur)" : "All Qualifications in Davao del Sur"}>
+                    {allQualifications
+                      .filter((aq) => !selectedCenterQualifications.some((cq) => cq.id === aq.id))
+                      .map((q) => (
+                        <option key={`all-${q.id}`} value={q.id}>
+                          {q.title} {q.sector ? `[${q.sector}]` : ''}
+                        </option>
+                      ))}
+                  </optgroup>
                 </select>
               </div>
 
@@ -860,7 +887,7 @@ export default function AssessmentSchedulingPage() {
                   <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                     3. Certified Assessor <span className="text-red-500">*</span>
                   </label>
-                  {assessorsLoading && <span className="text-[11px] text-blue-600 animate-pulse">Checking availability...</span>}
+                  {assessorsLoading && <span className="text-[11px] text-blue-600 animate-pulse">Loading certified assessors...</span>}
                 </div>
                 <select
                   value={formAssessorId}
@@ -874,14 +901,19 @@ export default function AssessmentSchedulingPage() {
                       ? '-- First select a Qualification above --'
                       : eligibleAssessors.length === 0
                         ? '-- No certified assessors found for this qualification --'
-                        : '-- Select Certified Assessor --'}
+                        : `-- Select Certified Assessor (${eligibleAssessors.length} available across province) --`}
                   </option>
                   {eligibleAssessors.map((a) => (
                     <option key={a.id} value={a.id} disabled={a.is_booked}>
-                      {a.full_name} {a.is_booked ? '(ALREADY BOOKED)' : `(Accred: ${a.accreditation_number})`}
+                      {a.full_name} &middot; {a.company_name ? a.company_name : 'Independent Assessor'} ({a.accreditation_number}){a.is_booked ? ' [ALREADY BOOKED]' : ''}
                     </option>
                   ))}
                 </select>
+
+                <p className="mt-1.5 text-[11px] text-slate-500 flex items-center gap-1.5">
+                  <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <span><strong>Province-Wide Deployment:</strong> All certified TVET assessors across Davao del Sur are eligible. Assessors are independent practitioners and not limited to their affiliated institution.</span>
+                </p>
 
                 {/* Conflict / Compliance Banner */}
                 {selectedAssessorDetails && (
@@ -899,7 +931,7 @@ export default function AssessmentSchedulingPage() {
                         <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                         <div>
                           <strong className="block font-semibold">Accreditation Expiring Soon</strong>
-                          Assessor&apos;s certification expires on {formatReadableDate(selectedAssessorDetails.valid_until)}. Valid for this assignment.
+                          <span>{selectedAssessorDetails.full_name} &middot; {selectedAssessorDetails.company_name || 'Independent'} ({selectedAssessorDetails.accreditation_number}) &mdash; expires on {formatReadableDate(selectedAssessorDetails.valid_until)}. Valid for this assignment.</span>
                         </div>
                       </div>
                     ) : (
@@ -907,7 +939,7 @@ export default function AssessmentSchedulingPage() {
                         <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                         <div>
                           <strong className="block font-semibold">Assessor Certified & Available</strong>
-                          Accreditation valid until {formatReadableDate(selectedAssessorDetails.valid_until)}. No scheduling conflicts.
+                          <span>{selectedAssessorDetails.full_name} &middot; {selectedAssessorDetails.company_name || 'Independent'} ({selectedAssessorDetails.accreditation_number}). No scheduling conflicts.</span>
                         </div>
                       </div>
                     )}
