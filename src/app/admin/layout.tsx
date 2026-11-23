@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
   Building2,
+  CalendarDays,
   GraduationCap,
   UserCheck,
   UploadCloud,
@@ -137,6 +138,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       groupLabel: 'Registry Data',
       items: [
         { label: 'Assessment Centers', href: '/admin/centers', icon: Building2 },
+        { label: 'Assessment Scheduling', href: '/admin/scheduling', icon: CalendarDays },
         { label: 'Training Centers', href: '/admin/programs', icon: GraduationCap },
         { label: 'Assessors & Trainers', href: '/admin/practitioners', icon: UserCheck },
         { label: 'TMIS Importer', href: '/admin/import', icon: UploadCloud },
@@ -155,6 +157,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     if (pathname === '/admin') return 'Overview';
     if (pathname.startsWith('/admin/renewals')) return 'Renewal Queue';
     if (pathname.startsWith('/admin/centers')) return 'Assessment Centers';
+    if (pathname.startsWith('/admin/scheduling')) return 'Assessment Scheduling';
     if (pathname.startsWith('/admin/programs')) return 'Training Centers';
     if (pathname.startsWith('/admin/practitioners')) return 'Assessors & Trainers';
     if (pathname.startsWith('/admin/import')) return 'TMIS Importer';

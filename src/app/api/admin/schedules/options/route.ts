@@ -1,0 +1,158 @@
+import { NextResponse } from 'next/server';
+import { queryDb } from '@/lib/server-db';
+import { timedJsonResponse } from '@/lib/server-timing';
+import { enforceRateLimit } from '@/lib/security/rate-limit';
+import { requireAdminSession } from '@/lib/security/admin-auth';
+import { sanitizeOptionalString, sanitizeIsoDate, handleApiError } from '@/lib/security/sanitize';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(request: Request) {
+  const { blocked, headers: rateHeaders } = enforceRateLimit(
+    request,
+    'adminRead',
+    'admin-schedules-options'
+  );
+  if (blocked) return blocked;
+
+  const { unauthorized } = await requireAdminSession();
+  if (unauthorized) return unauthorized;
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const qualificationId = sanitizeOptionalString(searchParams.get('qualification_id'), 64);
+    const institutionId = sanitizeOptionalString(searchParams.get('institution_id'), 64);
+    const checkDate = sanitizeOptionalString(searchParams.get('date'), 10);
+
+    // 1. If qualification_id is provided, return eligible certified assessors
+    if (qualificationId) {
+      let assessorSql = `
+        SELECT
+          p.id,
+          p.full_name,
+          p.present_designation,
+          p.company_name,
+          pa.accreditation_number,
+          pa.date_accredited::text,
+          pa.valid_until::text,
+          CASE 
+            WHEN pa.valid_until < CURRENT_DATE THEN 'Expired'
+            WHEN pa.valid_until < CURRENT_DATE + INTERVAL '30 days' THEN 'Expiring Soon'
+            ELSE 'Active'
+          END AS accreditation_status
+        FROM practitioners p
+        JOIN practitioner_accreditations pa ON pa.practitioner_id = p.id
+        WHERE pa.qualification_id = $1 AND p.is_assessor = TRUE
+        ORDER BY p.full_name ASC
+      `;
+
+      const assessors = await queryDb(assessorSql, [qualificationId]);
+
+      // If a target date is also provided, check which assessors already have an active booking
+      let bookedAssessorIds = new Set<string>();
+      if (checkDate && /^\d{4}-\d{2}-\d{2}$/.test(checkDate)) {
+        const bookings = await queryDb(
+          `SELECT practitioner_id, i.name AS center_name, start_time, end_time
+           FROM assessment_schedules s
+           JOIN institutions i ON i.id = s.institution_id
+           WHERE s.assessment_date = $1 AND s.status IN ('Scheduled', 'In Progress')`,
+          [checkDate]
+        );
+        const bookingMap: Record<string, { center_name: string; time: string }> = {};
+        bookings.forEach((b) => {
+          bookedAssessorIds.add(b.practitioner_id);
+          bookingMap[b.practitioner_id] = {
+            center_name: b.center_name,
+            time: `${b.start_time} - ${b.end_time}`,
+          };
+        });
+
+        const enrichedAssessors = assessors.map((a) => ({
+          ...a,
+          is_booked: bookedAssessorIds.has(a.id),
+          booking_conflict: bookingMap[a.id] || null,
+        }));
+
+        return timedJsonResponse(
+          { success: true, data: { assessors: enrichedAssessors } },
+          { auth_ms: 0, db_ms: 0, cache_status: 'MISS' },
+          { headers: rateHeaders }
+        );
+      }
+
+      return timedJsonResponse(
+        { success: true, data: { assessors } },
+        { auth_ms: 0, db_ms: 0, cache_status: 'MISS' },
+        { headers: rateHeaders }
+      );
+    }
+
+    // 2. Default: Return list of all Assessment Centers and their accredited qualifications
+    const centersSql = `
+      SELECT
+        i.id,
+        i.name AS assessment_center,
+        i.address,
+        i.center_manager,
+        i.telephone
+      FROM institutions i
+      WHERE i.is_assessment_center = TRUE
+      ORDER BY i.name ASC
+    `;
+
+    const qualificationsSql = `
+      SELECT
+        aca.institution_id,
+        q.id AS qualification_id,
+        q.title AS qualification_title,
+        aca.accreditation_number,
+        aca.valid_until::text,
+        CASE
+          WHEN aca.valid_until < CURRENT_DATE THEN 'Expired'
+          WHEN aca.valid_until < CURRENT_DATE + INTERVAL '30 days' THEN 'Expiring Soon'
+          ELSE 'Active'
+        END AS accreditation_status
+      FROM assessment_center_accreditations aca
+      JOIN qualifications q ON q.id = aca.qualification_id
+      ORDER BY q.title ASC
+    `;
+
+    const [centers, centerQuals] = await Promise.all([
+      queryDb(centersSql),
+      queryDb(qualificationsSql),
+    ]);
+
+    // Group qualifications by institution_id
+    const qualsByCenter: Record<string, any[]> = {};
+    centerQuals.forEach((cq) => {
+      if (!qualsByCenter[cq.institution_id]) {
+        qualsByCenter[cq.institution_id] = [];
+      }
+      qualsByCenter[cq.institution_id].push({
+        id: cq.qualification_id,
+        title: cq.qualification_title,
+        accreditation_number: cq.accreditation_number,
+        valid_until: cq.valid_until,
+        status: cq.accreditation_status,
+      });
+    });
+
+    const centersWithQuals = centers.map((c) => ({
+      ...c,
+      qualifications: qualsByCenter[c.id] || [],
+    }));
+
+    return timedJsonResponse(
+      {
+        success: true,
+        data: {
+          centers: centersWithQuals,
+        },
+      },
+      { auth_ms: 0, db_ms: 0, cache_status: 'MISS' },
+      { headers: rateHeaders }
+    );
+  } catch (error) {
+    return handleApiError(error, 'GET /api/admin/schedules/options');
+  }
+}
