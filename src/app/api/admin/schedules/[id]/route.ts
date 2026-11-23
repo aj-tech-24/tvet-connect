@@ -127,6 +127,14 @@ export async function PUT(
 
     const current = currentRows[0];
 
+    const institution_id = rawBody.institution_id !== undefined
+      ? sanitizeUuid(rawBody.institution_id, 'Assessment Center')
+      : current.institution_id;
+
+    const qualification_id = rawBody.qualification_id !== undefined
+      ? sanitizeUuid(rawBody.qualification_id, 'Qualification')
+      : current.qualification_id;
+
     const status = rawBody.status !== undefined
       ? sanitizeOptionalString(rawBody.status, 30)
       : current.status;
@@ -159,8 +167,8 @@ export async function PUT(
       ? sanitizeOptionalString(rawBody.cancellation_reason, 500)
       : current.cancellation_reason;
 
-    // Verify new practitioner is certified if practitioner changed
-    if (practitioner_id !== current.practitioner_id) {
+    // Verify practitioner is certified if practitioner or qualification changed
+    if (practitioner_id !== current.practitioner_id || qualification_id !== current.qualification_id) {
       const assessorAccred = await queryDb(
         `WITH target_qual AS (
            SELECT id, title, LOWER(REGEXP_REPLACE(title, '[^a-zA-Z0-9]', '', 'g')) AS norm_title
@@ -180,13 +188,13 @@ export async function PUT(
          WHERE pa.practitioner_id = $1::uuid 
            AND pa.qualification_id IN (SELECT id FROM matching_quals)
            AND (p.is_assessor = TRUE OR pa.accreditation_number IS NOT NULL)`,
-        [practitioner_id, current.qualification_id]
+        [practitioner_id, qualification_id]
       );
       if (assessorAccred.length === 0) {
         return NextResponse.json(
           {
             success: false,
-            error: 'The newly assigned assessor is not certified for this qualification.',
+            error: 'The assigned assessor is not certified for this qualification.',
           },
           { status: 422, headers: rateHeaders }
         );
@@ -223,25 +231,29 @@ export async function PUT(
     const updateResult = await queryDb(
       `UPDATE assessment_schedules
        SET
-         status = $1,
-         assessment_date = $2,
-         start_time = $3,
-         end_time = $4,
-         candidate_count = $5,
-         practitioner_id = $6,
-         venue_notes = $7,
-         cancellation_reason = $8,
+         institution_id = $1,
+         qualification_id = $2,
+         practitioner_id = $3,
+         status = $4,
+         assessment_date = $5,
+         start_time = $6,
+         end_time = $7,
+         candidate_count = $8,
+         venue_notes = $9,
+         cancellation_reason = $10,
          updated_at = NOW()
-       WHERE id = $9
+       WHERE id = $11
        RETURNING id, institution_id, qualification_id, practitioner_id, assessment_date::text,
                  start_time::text, end_time::text, candidate_count, status, venue_notes, cancellation_reason, updated_at`,
       [
+        institution_id,
+        qualification_id,
+        practitioner_id,
         status,
         assessment_date,
         start_time,
         end_time,
         candidate_count,
-        practitioner_id,
         venue_notes,
         cancellation_reason,
         id,
