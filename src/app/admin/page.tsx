@@ -84,34 +84,6 @@ export default function AdminOverviewPage() {
         <h1 className="text-xl font-semibold text-slate-900 tracking-tight">Overview</h1>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleSync}
-            disabled={syncStatus === 'syncing'}
-            className={`h-8 px-3 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-              syncStatus === 'synced'
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            {syncStatus === 'syncing' ? (
-              <>
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-600" />
-                <span>Syncing...</span>
-              </>
-            ) : syncStatus === 'synced' ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Synced</span>
-              </>
-            ) : (
-              <>
-                <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
-                <span>Sync Data</span>
-              </>
-            )}
-          </button>
-
           <Link
             href="/admin/import"
             className="h-8 px-3.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
