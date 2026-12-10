@@ -62,7 +62,12 @@ export default function MapLeaflet({
     markersRef.current = {};
 
     // Custom Icon Generator showing qualifications count with pulsing active pin
-    const createCustomIcon = (status: string, count: number, isSelected: boolean) => {
+    const createCustomIcon = (
+      status: string,
+      count: number,
+      isSelected: boolean,
+      isCbtvet = false
+    ) => {
       let bgColor = '#0284C7'; // Cyan/Blue
       if (status === 'Expiring Soon') bgColor = '#F59E0B'; // Amber
       if (status === 'Expired') bgColor = '#EF4444'; // Red
@@ -116,7 +121,11 @@ export default function MapLeaflet({
               font-weight: 800;
               transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
             ">
-              <span>${count}</span>
+              <span>${
+                isCbtvet
+                  ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>'
+                  : count
+              }</span>
             </div>
           </div>
         `,
@@ -148,8 +157,14 @@ export default function MapLeaflet({
 
       if (isValidCoord) {
         const isSelected = selectedCenter?.id === center.id;
+        const isCbtvet = center.id.startsWith('cbtvet-');
         const marker = L.marker([lat, lon], {
-          icon: createCustomIcon(center.status_badge, center.qualifications.length, isSelected),
+          icon: createCustomIcon(
+            center.status_badge,
+            center.qualifications.length,
+            isSelected,
+            isCbtvet
+          ),
           zIndexOffset: isSelected ? 1000 : 0,
         }).addTo(map);
 
@@ -187,13 +202,32 @@ export default function MapLeaflet({
             <div style="font-size: 11px; color: #475569; margin-bottom: 6px;">
               ${center.address}
             </div>
+            ${
+              !isCbtvet && center.center_manager
+                ? `<div style="font-size: 11px; color: #334155; margin-bottom: 6px;"><span style="color:#64748b;">Center Manager:</span> <strong>${center.center_manager}</strong></div>`
+                : ''
+            }
             
+            ${
+              isCbtvet
+                ? `
+            <div style="border-top: 1px solid #f1f5f9; padding-top: 6px; margin-bottom: 8px; font-size: 11px; color: #334155; space-y: 2px;">
+              <div style="font-size: 10px; font-weight: 700; color: #1d4ed8; text-transform: uppercase; margin-bottom: 4px;">
+                Help &amp; Inquiry Desk
+              </div>
+              ${center.center_manager ? `<div style="margin-bottom: 2px;"><span style="color:#64748b;">Focal:</span> <strong>${center.center_manager}</strong></div>` : ''}
+              ${center.telephone ? `<div><span style="color:#64748b;">Contact:</span> <span style="font-family: monospace;">${center.telephone}</span></div>` : ''}
+            </div>
+            `
+                : `
             <div style="font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 4px; border-top: 1px solid #f1f5f9; padding-top: 6px;">
               Accredited Qualifications (${center.qualifications.length})
             </div>
             <div style="max-height: 160px; overflow-y: auto; margin-bottom: 8px;">
               ${qualificationsListHtml}
             </div>
+            `
+            }
 
             <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 6px;">
               <span style="

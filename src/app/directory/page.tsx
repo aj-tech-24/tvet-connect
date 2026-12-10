@@ -26,7 +26,7 @@ export default function LegacyDirectoryRedirect({
     }
   }
 
-  let base = '/search';
+  let base = '/assessment-centers';
   if (!hasKeywordQuery) {
     if (rawType === 'assessment' || rawType === 'assessment-centers') {
       base = '/assessment-centers';

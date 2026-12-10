@@ -1,17 +1,21 @@
 'use client';
 
-import React, { useState } from 'react';
-import { UploadCloud, FileSpreadsheet, Database, CheckCircle2, AlertTriangle } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { UploadCloud, FileSpreadsheet, Database, CheckCircle2, AlertTriangle, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
-import type { ParseResult } from '@/lib/tmis-parser';
+import type { ParseResult, TmisImportFileType } from '@/lib/tmis-parser';
 import { invalidateTvetQueries } from '@/lib/hooks/useTvetData';
+
+type SelectedImportType = 'AUTO' | TmisImportFileType;
 
 export default function AdminImportPage() {
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [fileBuffer, setFileBuffer] = useState<ArrayBuffer | null>(null);
-  const [selectedFileType, setSelectedFileType] = useState<'AUTO' | 'ASSESSMENT_CENTERS' | 'TRAINING_COMPENDIUM' | 'PRACTITIONERS'>('AUTO');
+  const [selectedFileType, setSelectedFileType] = useState<SelectedImportType>('AUTO');
+  const [beneficiariesImportMode, setBeneficiariesImportMode] = useState<'replace' | 'upsert'>('replace');
+  const [cbtvetImportMode, setCbtvetImportMode] = useState<'replace' | 'upsert'>('upsert');
   const [parseResult, setParseResult] = useState<ParseResult | null>(null);
   const [importing, setImporting] = useState(false);
   const [importSuccessMessage, setImportSuccessMessage] = useState('');
@@ -55,7 +59,7 @@ export default function AdminImportPage() {
     toast.info(`Parsed ${result.totalRows} rows (${result.validRows} valid)`);
   };
 
-  const handleFileTypeChange = async (newType: 'AUTO' | 'ASSESSMENT_CENTERS' | 'TRAINING_COMPENDIUM' | 'PRACTITIONERS') => {
+  const handleFileTypeChange = async (newType: SelectedImportType) => {
     setSelectedFileType(newType);
     if (fileBuffer) {
       const manualType = newType === 'AUTO' ? undefined : newType;
@@ -64,6 +68,38 @@ export default function AdminImportPage() {
       setParseResult(result);
     }
   };
+
+  const beneficiariesSummary = useMemo(() => {
+    if (!parseResult || parseResult.fileType !== 'BENEFICIARIES_BY_BARANGAY') return null;
+    let totalBeneficiaries = 0;
+    let zeroCount = 0;
+    const byMuni = new Map<string, { municipality: string; district: string; barangays: number; total: number }>();
+
+    for (const row of parseResult.data) {
+      const count = Number(row.beneficiaries_trained || 0);
+      totalBeneficiaries += count;
+      if (count === 0) zeroCount += 1;
+      const key = row.municipality as string;
+      const existing = byMuni.get(key);
+      if (existing) {
+        existing.barangays += 1;
+        existing.total += count;
+      } else {
+        byMuni.set(key, {
+          municipality: key,
+          district: row.district || '1st',
+          barangays: 1,
+          total: count,
+        });
+      }
+    }
+
+    return {
+      totalBeneficiaries,
+      zeroCount,
+      lguRows: Array.from(byMuni.values()).sort((a, b) => b.total - a.total),
+    };
+  }, [parseResult]);
 
   const handleCommitImport = async () => {
     if (!parseResult || !parseResult.data || parseResult.data.length === 0) {
@@ -75,7 +111,7 @@ export default function AdminImportPage() {
     setImportErrorMessage('');
 
     const records = parseResult.data;
-    const batchSize = 100;
+    const batchSize = parseResult.fileType === 'BENEFICIARIES_BY_BARANGAY' ? 500 : 100;
     const totalBatches = Math.ceil(records.length / batchSize);
     let totalImported = 0;
     let totalSkipped = 0;
@@ -97,7 +133,13 @@ export default function AdminImportPage() {
         const batchEnd = Math.min(batchStart + batchSize, records.length);
         const batchData = records.slice(batchStart, batchEnd);
 
-        const currentName = batchData[0]?.name || batchData[0]?.institution_name || batchData[0]?.full_name || `Record ${batchStart + 1}`;
+        const currentName =
+          batchData[0]?.name ||
+          batchData[0]?.institution_name ||
+          batchData[0]?.full_name ||
+          (batchData[0]?.municipality && batchData[0]?.barangay
+            ? `${batchData[0].municipality} — ${batchData[0].barangay}`
+            : `Record ${batchStart + 1}`);
 
         setUploadProgress(prev => ({
           ...prev,
@@ -114,6 +156,17 @@ export default function AdminImportPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             fileType: parseResult.fileType,
+            ...(parseResult.fileType === 'BENEFICIARIES_BY_BARANGAY'
+              ? {
+                  importMode: beneficiariesImportMode,
+                  replaceExisting: beneficiariesImportMode === 'replace' && b === 0,
+                }
+              : parseResult.fileType === 'CBTVET_CENTERS'
+                ? {
+                    importMode: cbtvetImportMode,
+                    replaceExisting: cbtvetImportMode === 'replace' && b === 0,
+                  }
+                : {}),
             data: batchData,
           }),
         });
@@ -199,7 +252,7 @@ export default function AdminImportPage() {
           <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
             Target Dataset / Module:
           </label>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs">
             <button
               type="button"
               onClick={() => handleFileTypeChange('AUTO')}
@@ -236,6 +289,25 @@ export default function AdminImportPage() {
             >
               Assessors &amp; Trainers (PII)
             </button>
+            <button
+              type="button"
+              onClick={() => handleFileTypeChange('BENEFICIARIES_BY_BARANGAY')}
+              className={`p-2.5 rounded-xl border font-bold text-left transition-all flex items-center gap-1.5 ${
+                selectedFileType === 'BENEFICIARIES_BY_BARANGAY' ? 'bg-tesda-navy text-white border-tesda-navy' : 'bg-white text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span>Beneficiaries Trained</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleFileTypeChange('CBTVET_CENTERS')}
+              className={`p-2.5 rounded-xl border font-bold text-left transition-all ${
+                selectedFileType === 'CBTVET_CENTERS' ? 'bg-tesda-navy text-white border-tesda-navy' : 'bg-white text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              CBTVET Centers
+            </button>
           </div>
         </div>
 
@@ -253,7 +325,7 @@ export default function AdminImportPage() {
               {file ? file.name : 'Choose TMIS Excel file or drag & drop here'}
             </div>
             <p className="text-xs text-slate-400">
-              Accepts Assessment Centers (.xlsx), Training Compendium (.xlsx), or Assessors &amp; Trainers (.xlsx)
+              Accepts Assessment Centers (.xlsx), Training Compendium (.xlsx), Assessors &amp; Trainers (.xlsx), Beneficiaries Trained (.xlsx), or CBTVET Centers (.xlsx)
             </p>
           </div>
         </div>
@@ -343,24 +415,179 @@ export default function AdminImportPage() {
           </div>
 
           {/* Hygiene Metrics */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-              <div className="text-lg font-black text-slate-900 font-mono">{parseResult.totalRows}</div>
-              <div className="text-[11px] text-slate-500 font-medium">Rows Detected</div>
+          {parseResult.fileType === 'BENEFICIARIES_BY_BARANGAY' && beneficiariesSummary ? (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+                <div>
+                  <span className="font-bold text-slate-800">Sync Mode:</span>{' '}
+                  <span className="text-slate-500">
+                    Sheet <code className="font-mono text-slate-700">{parseResult.selectedSheet}</code> selected automatically
+                  </span>
+                </div>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setBeneficiariesImportMode('replace')}
+                    className={`px-3 py-1 rounded-md font-bold transition-colors ${
+                      beneficiariesImportMode === 'replace'
+                        ? 'bg-tesda-navy text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Replace Snapshot
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBeneficiariesImportMode('upsert')}
+                    className={`px-3 py-1 rounded-md font-bold transition-colors ${
+                      beneficiariesImportMode === 'upsert'
+                        ? 'bg-tesda-navy text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Upsert / Merge
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                  <div className="text-lg font-black text-slate-900 font-mono">
+                    {beneficiariesSummary.totalBeneficiaries.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-medium">Total Beneficiaries</div>
+                </div>
+                <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
+                  <div className="text-lg font-black text-emerald-700 font-mono">{parseResult.validRows}</div>
+                  <div className="text-[11px] text-emerald-600 font-medium">Barangays Ready</div>
+                </div>
+                <div className="p-3 bg-blue-50 rounded-xl border border-blue-200">
+                  <div className="text-lg font-black text-tesda-blue font-mono">
+                    {beneficiariesSummary.lguRows.length}
+                  </div>
+                  <div className="text-[11px] text-blue-600 font-medium">LGUs Detected</div>
+                </div>
+                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
+                  <div className="text-lg font-black text-amber-700 font-mono">
+                    {beneficiariesSummary.zeroCount}
+                  </div>
+                  <div className="text-[11px] text-amber-600 font-medium">Zero-Trained Barangays</div>
+                </div>
+              </div>
+
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="bg-slate-50 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                  Pre-Commit LGU Subtotal Preview
+                </div>
+                <div className="overflow-x-auto max-h-56 overflow-y-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-slate-50/70 text-[11px] text-slate-500 uppercase border-b border-slate-200">
+                      <tr>
+                        <th className="px-4 py-2 font-semibold">Municipality / City</th>
+                        <th className="px-4 py-2 font-semibold text-right">Barangays</th>
+                        <th className="px-4 py-2 font-semibold text-right">Beneficiaries Trained</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {beneficiariesSummary.lguRows.map((lgu) => (
+                        <tr key={lgu.municipality} className="hover:bg-slate-50">
+                          <td className="px-4 py-2 font-semibold text-slate-800">{lgu.municipality}</td>
+                          <td className="px-4 py-2 text-right font-mono text-slate-600">{lgu.barangays}</td>
+                          <td className="px-4 py-2 text-right font-mono font-bold text-slate-900">
+                            {lgu.total.toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
-            <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
-              <div className="text-lg font-black text-emerald-700 font-mono">{parseResult.validRows}</div>
-              <div className="text-[11px] text-emerald-600 font-medium">Valid Records</div>
+          ) : parseResult.fileType === 'CBTVET_CENTERS' ? (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+                <div>
+                  <span className="font-bold text-slate-800">Sync Mode:</span>{' '}
+                  <span className="text-slate-500">
+                    Sheet <code className="font-mono text-slate-700">{parseResult.selectedSheet}</code> selected automatically
+                  </span>
+                </div>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setCbtvetImportMode('upsert')}
+                    className={`px-3 py-1 rounded-md font-bold transition-colors ${
+                      cbtvetImportMode === 'upsert'
+                        ? 'bg-tesda-navy text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Upsert / Merge
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCbtvetImportMode('replace')}
+                    className={`px-3 py-1 rounded-md font-bold transition-colors ${
+                      cbtvetImportMode === 'replace'
+                        ? 'bg-tesda-navy text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Replace Snapshot
+                  </button>
+                </div>
+              </div>
+
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="bg-slate-50 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                  Pre-Commit CBTVET Centers Preview ({parseResult.validRows})
+                </div>
+                <div className="overflow-x-auto max-h-56 overflow-y-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-slate-50/70 text-[11px] text-slate-500 uppercase border-b border-slate-200">
+                      <tr>
+                        <th className="px-4 py-2 font-semibold">Center Name</th>
+                        <th className="px-4 py-2 font-semibold">Category</th>
+                        <th className="px-4 py-2 font-semibold">Address</th>
+                        <th className="px-4 py-2 font-semibold">Contact</th>
+                        <th className="px-4 py-2 font-semibold">Focal</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {parseResult.data.map((row, idx) => (
+                        <tr key={idx} className="hover:bg-slate-50">
+                          <td className="px-4 py-2 font-semibold text-slate-800">{row.name}</td>
+                          <td className="px-4 py-2 text-slate-600">{row.category}</td>
+                          <td className="px-4 py-2 text-slate-600 max-w-xs truncate">{row.address}</td>
+                          <td className="px-4 py-2 font-mono text-slate-600">{row.contact_number || '—'}</td>
+                          <td className="px-4 py-2 text-slate-700">{row.focal_person || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
-            <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
-              <div className="text-lg font-black text-amber-700 font-mono">{parseResult.swappedCoordsCount}</div>
-              <div className="text-[11px] text-amber-600 font-medium">Swapped Lat/Long Fixed</div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <div className="text-lg font-black text-slate-900 font-mono">{parseResult.totalRows}</div>
+                <div className="text-[11px] text-slate-500 font-medium">Rows Detected</div>
+              </div>
+              <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
+                <div className="text-lg font-black text-emerald-700 font-mono">{parseResult.validRows}</div>
+                <div className="text-[11px] text-emerald-600 font-medium">Valid Records</div>
+              </div>
+              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
+                <div className="text-lg font-black text-amber-700 font-mono">{parseResult.swappedCoordsCount}</div>
+                <div className="text-[11px] text-amber-600 font-medium">Swapped Lat/Long Fixed</div>
+              </div>
+              <div className="p-3 bg-blue-50 rounded-xl border border-blue-200">
+                <div className="text-lg font-black text-tesda-blue font-mono">{parseResult.trainersDetectedCount}</div>
+                <div className="text-[11px] text-blue-600 font-medium">Trainers Differentiated</div>
+              </div>
             </div>
-            <div className="p-3 bg-blue-50 rounded-xl border border-blue-200">
-              <div className="text-lg font-black text-tesda-blue font-mono">{parseResult.trainersDetectedCount}</div>
-              <div className="text-[11px] text-blue-600 font-medium">Trainers Differentiated</div>
-            </div>
-          </div>
+          )}
 
           {/* Warnings List */}
           {parseResult.warnings.length > 0 && (

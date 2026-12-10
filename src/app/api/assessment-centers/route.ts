@@ -47,7 +47,7 @@ async function fetchAndCacheCenters(
 
   if (search) {
     params.push(`%${escapeLikePattern(search)}%`);
-    sql += ` AND (assessment_center ILIKE $${params.length} ESCAPE '\\' OR qualification_title ILIKE $${params.length} ESCAPE '\\' OR address ILIKE $${params.length} ESCAPE '\\')`;
+    sql += ` AND (assessment_center ILIKE $${params.length} ESCAPE '\\' OR qualification_title ILIKE $${params.length} ESCAPE '\\' OR address ILIKE $${params.length} ESCAPE '\\' OR COALESCE(center_manager, '') ILIKE $${params.length} ESCAPE '\\')`;
   }
 
   if (sector && sector !== 'all') {

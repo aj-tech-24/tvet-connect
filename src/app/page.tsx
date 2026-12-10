@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -22,7 +23,6 @@ import {
 } from '@/lib/directory-data';
 import { matchesMunicipalityFilter } from '@/lib/dpa-mask';
 
-type ExplorerTab = 'assessment' | 'training' | 'assessor';
 type DistrictFilter = 'all' | '1st' | '2nd';
 
 const QUICK_SEARCH_CHIPS = [
@@ -59,6 +59,26 @@ const LGU_METADATA: {
     { name: 'Kiblawan', district: '2nd' },
     { name: 'Sulop', district: '2nd' },
   ];
+
+const HomeBeneficiariesCharts = dynamic(
+  () => import('@/components/HomeBeneficiariesCharts'),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-24 rounded-xl border border-slate-200 bg-slate-50 animate-pulse"
+            />
+          ))}
+        </div>
+        <div className="h-80 rounded-xl border border-slate-200 bg-slate-50 animate-pulse" />
+      </div>
+    ),
+  }
+);
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -107,7 +127,6 @@ export default function HomePage() {
   const debouncedSearchQuery = useDebounce(searchQuery, 180);
   const [selectedMunicipality, setSelectedMunicipality] = useState('all');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [activeTab, setActiveTab] = useState<ExplorerTab>('assessment');
   const [districtFilter, setDistrictFilter] = useState<DistrictFilter>('all');
   const [spotlightIndex, setSpotlightIndex] = useState(0);
   const [isTickerPaused, setIsTickerPaused] = useState(false);
@@ -123,17 +142,11 @@ export default function HomePage() {
   const {
     assessmentCenterItems,
     trainingCenterItems,
-    groupedPractitioners,
     allItems,
     counts,
     sectorCounts,
     municipalityCounts,
-    isLoading,
   } = useDirectoryDataset();
-
-  const previewAssessmentCenters = assessmentCenterItems.slice(0, 5);
-  const previewTrainingCenters = trainingCenterItems.slice(0, 5);
-  const previewPractitioners = groupedPractitioners.slice(0, 5);
 
   const spotlightPool = useMemo(() => {
     const davsurCenters = assessmentCenterItems
@@ -189,13 +202,6 @@ export default function HomePage() {
     return LGU_METADATA.filter((lgu) => lgu.district === districtFilter);
   }, [districtFilter]);
 
-  const activeRowsEmpty =
-    activeTab === 'assessment'
-      ? previewAssessmentCenters.length === 0
-      : activeTab === 'training'
-        ? previewTrainingCenters.length === 0
-        : previewPractitioners.length === 0;
-
   const handleHeroPointerMove = (e: React.PointerEvent<HTMLElement>) => {
     if (prefersReducedMotion || !heroSectionRef.current || !heroSpotlightRef.current)
       return;
@@ -220,11 +226,11 @@ export default function HomePage() {
       params.set('municipality', selectedMunicipality);
     }
     const qs = params.toString();
-    router.push(`/search${qs ? `?${qs}` : ''}`);
+    router.push(`/assessment-centers${qs ? `?${qs}` : ''}`);
   };
 
   const scrollToDirectory = () => {
-    document.getElementById('directory-preview')?.scrollIntoView({ behavior: 'smooth' });
+    document.getElementById('provincial-coverage')?.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
@@ -397,7 +403,7 @@ export default function HomePage() {
                     <button
                       key={chip}
                       type="button"
-                      onClick={() => router.push(`/search?q=${encodeURIComponent(chip)}`)}
+                      onClick={() => router.push(`/assessment-centers?q=${encodeURIComponent(chip)}`)}
                       className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-300 hover:text-[#1D4ED8] text-xs font-medium text-slate-600 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-600 whitespace-nowrap shrink-0 sm:shrink"
                     >
                       {chip}
@@ -657,375 +663,14 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 2. LIVE DIRECTORY PREVIEW (SCROLL-TRIGGERED ENTRANCE BELOW THE FOLD) */}
-      <motion.section
-        id="directory-preview"
-        initial={prefersReducedMotion ? undefined : { opacity: 0, y: 24 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.15 }}
-        transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-        className="scroll-mt-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-16"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-5">
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Directory Preview
-          </h2>
-
-          <div
-            role="tablist"
-            aria-label="Preview directory categories"
-            className="inline-flex items-center gap-1 p-1 rounded-lg border border-slate-200 bg-slate-50 w-full sm:w-auto overflow-x-auto no-scrollbar"
-          >
-            {(
-              [
-                {
-                  id: 'assessment',
-                  label: 'Assessment Centers',
-                  mobileLabel: 'Assessment',
-                  count: counts.centers,
-                  icon: 'domain' as MaterialIconName,
-                },
-                {
-                  id: 'training',
-                  label: 'Training Centers',
-                  mobileLabel: 'Training',
-                  count: counts.trainingCenters,
-                  icon: 'school' as MaterialIconName,
-                },
-                {
-                  id: 'assessor',
-                  label: 'Assessors & Trainers',
-                  mobileLabel: 'Assessors',
-                  count: counts.assessors,
-                  icon: 'badge' as MaterialIconName,
-                },
-              ] as const
-            ).map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`relative px-2.5 sm:px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-600 whitespace-nowrap shrink-0 flex-1 sm:flex-initial ${isActive
-                    ? 'text-white font-semibold'
-                    : 'text-slate-600 hover:text-slate-900 font-medium'
-                    }`}
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="homepage-explorer-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="absolute inset-0 rounded-md bg-[#1D4ED8]"
-                    />
-                  )}
-                  <span className="relative z-10 inline-flex items-center justify-center gap-1 sm:gap-1.5 w-full">
-                    <MaterialIcon
-                      name={tab.icon}
-                      className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`}
-                    />
-                    <span>
-                      <span className="inline sm:hidden">{tab.mobileLabel}</span>
-                      <span className="hidden sm:inline">{tab.label}</span>
-                    </span>
-                    <span
-                      className={`font-mono text-[10px] sm:text-[11px] tabular-nums ${isActive ? 'text-blue-100' : 'text-slate-400'
-                        }`}
-                    >
-                      {tab.count.toLocaleString()}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                {activeTab === 'assessor' ? (
-                  <tr>
-                    <th scope="col" className="px-5 py-3">
-                      Practitioner
-                    </th>
-                    <th scope="col" className="hidden md:table-cell px-5 py-3">
-                      Qualification
-                    </th>
-                    <th scope="col" className="hidden sm:table-cell px-5 py-3">
-                      Location
-                    </th>
-                    <th scope="col" className="hidden xl:table-cell px-5 py-3">
-                      Status
-                    </th>
-                    <th scope="col" className="px-5 py-3 text-right">
-                      <span className="sr-only">Action</span>
-                    </th>
-                  </tr>
-                ) : (
-                  <tr>
-                    <th scope="col" className="px-5 py-3">
-                      {activeTab === 'assessment' ? 'Center' : 'Training Center'}
-                    </th>
-                    <th scope="col" className="hidden sm:table-cell px-5 py-3">
-                      Location
-                    </th>
-                    <th scope="col" className="hidden md:table-cell px-5 py-3">
-                      Qualifications
-                    </th>
-                    <th scope="col" className="hidden xl:table-cell px-5 py-3">
-                      Status
-                    </th>
-                    <th scope="col" className="px-5 py-3 text-right">
-                      <span className="sr-only">Action</span>
-                    </th>
-                  </tr>
-                )}
-              </thead>
-
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {isLoading && activeRowsEmpty ? (
-                  Array.from({ length: 5 }).map((_, idx) => (
-                    <tr key={`skeleton-${idx}`}>
-                      <td colSpan={5} className="px-5 py-3.5">
-                        <div className="h-4 bg-slate-100 rounded w-3/4 animate-pulse" />
-                      </td>
-                    </tr>
-                  ))
-                ) : activeRowsEmpty ? (
-                  <tr>
-                    <td colSpan={5} className="px-5 py-8 text-center text-xs text-slate-500">
-                      No records found in this category.
-                    </td>
-                  </tr>
-                ) : (
-                  <>
-                    {activeTab === 'assessment' &&
-                      previewAssessmentCenters.map((item) => {
-                        const visibleQuals = item.chips.slice(0, 2);
-                        const extraQuals = item.chips.length - visibleQuals.length;
-                        return (
-                          <tr
-                            key={item.id}
-                            className="hover:bg-slate-50/80 transition-colors group"
-                          >
-                            <td className="px-5 py-3.5 align-middle">
-                              <div className="font-semibold text-slate-900 group-hover:text-[#1D4ED8] transition-colors">
-                                {item.name}
-                              </div>
-                              <div className="sm:hidden text-xs text-slate-500 mt-0.5">
-                                {item.municipality}
-                              </div>
-                            </td>
-                            <td className="hidden sm:table-cell px-5 py-3.5 align-middle text-xs text-slate-600 whitespace-nowrap">
-                              {item.municipality === 'Regional / Davao City'
-                                ? 'Davao City'
-                                : item.municipality}
-                            </td>
-                            <td className="hidden md:table-cell px-5 py-3.5 align-middle">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {visibleQuals.map((q, idx) => (
-                                  <span
-                                    key={`${item.id}-q-${idx}`}
-                                    className="border border-slate-200 bg-slate-50 text-xs text-slate-700 rounded px-2 py-0.5 max-w-[220px] truncate"
-                                    title={q}
-                                  >
-                                    {q}
-                                  </span>
-                                ))}
-                                {extraQuals > 0 && (
-                                  <span className="text-xs font-medium text-slate-500 tabular-nums">
-                                    +{extraQuals}
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="hidden xl:table-cell px-5 py-3.5 align-middle whitespace-nowrap">
-                              {item.status === 'Expired' ? (
-                                <span className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200">
-                                  Expired
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                  <MaterialIcon
-                                    name="verified"
-                                    className="w-3.5 h-3.5 text-emerald-600"
-                                  />
-                                  <span>Verified</span>
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-5 py-3.5 align-middle text-right whitespace-nowrap">
-                              <Link
-                                href={`/assessment-centers?selected=${encodeURIComponent(item.id)}`}
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8] hover:underline"
-                              >
-                                <span>View</span>
-                                <MaterialIcon name="arrow_forward" className="w-3.5 h-3.5" />
-                              </Link>
-                            </td>
-                          </tr>
-                        );
-                      })}
-
-                    {activeTab === 'training' &&
-                      previewTrainingCenters.map((item) => {
-                        const visibleQuals = item.chips.slice(0, 2);
-                        const extraQuals = item.chips.length - visibleQuals.length;
-                        return (
-                          <tr
-                            key={item.id}
-                            className="hover:bg-slate-50/80 transition-colors group"
-                          >
-                            <td className="px-5 py-3.5 align-middle">
-                              <div className="font-semibold text-slate-900 group-hover:text-[#1D4ED8] transition-colors">
-                                {item.name}
-                              </div>
-                              <div className="sm:hidden text-xs text-slate-500 mt-0.5">
-                                {item.municipality}
-                              </div>
-                            </td>
-                            <td className="hidden sm:table-cell px-5 py-3.5 align-middle text-xs text-slate-600 whitespace-nowrap">
-                              {item.municipality === 'Regional / Davao City'
-                                ? 'Davao City'
-                                : item.municipality}
-                            </td>
-                            <td className="hidden md:table-cell px-5 py-3.5 align-middle">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {visibleQuals.map((q, idx) => (
-                                  <span
-                                    key={`${item.id}-tq-${idx}`}
-                                    className="border border-slate-200 bg-slate-50 text-xs text-slate-700 rounded px-2 py-0.5 max-w-[220px] truncate"
-                                    title={q}
-                                  >
-                                    {q}
-                                  </span>
-                                ))}
-                                {extraQuals > 0 && (
-                                  <span className="text-xs font-medium text-slate-500 tabular-nums">
-                                    +{extraQuals}
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                            <td className="hidden xl:table-cell px-5 py-3.5 align-middle whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                <MaterialIcon
-                                  name="verified"
-                                  className="w-3.5 h-3.5 text-emerald-600"
-                                />
-                                <span>Verified</span>
-                              </span>
-                            </td>
-                            <td className="px-5 py-3.5 align-middle text-right whitespace-nowrap">
-                              <Link
-                                href={`/training-centers?selected=${encodeURIComponent(item.id)}`}
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8] hover:underline"
-                              >
-                                <span>View</span>
-                                <MaterialIcon name="arrow_forward" className="w-3.5 h-3.5" />
-                              </Link>
-                            </td>
-                          </tr>
-                        );
-                      })}
-
-                    {activeTab === 'assessor' &&
-                      previewPractitioners.map((item) => {
-                        const primaryQual = item.courses[0]?.title || item.sector;
-                        const extraQuals = Math.max(0, item.courses.length - 1);
-                        return (
-                          <tr
-                            key={item.id}
-                            className="hover:bg-slate-50/80 transition-colors group"
-                          >
-                            <td className="px-5 py-3.5 align-middle">
-                              <div className="font-semibold text-slate-900 group-hover:text-[#1D4ED8] transition-colors">
-                                {item.name}
-                              </div>
-                              <div className="md:hidden text-xs text-slate-500 mt-0.5">
-                                {primaryQual}
-                              </div>
-                            </td>
-                            <td className="hidden md:table-cell px-5 py-3.5 align-middle">
-                              <span className="text-xs font-medium text-slate-800">
-                                {primaryQual}
-                              </span>
-                              {extraQuals > 0 && (
-                                <span className="ml-1.5 text-xs text-slate-500 font-semibold tabular-nums">
-                                  +{extraQuals}
-                                </span>
-                              )}
-                            </td>
-                            <td className="hidden sm:table-cell px-5 py-3.5 align-middle text-xs text-slate-600 whitespace-nowrap">
-                              {item.municipality === 'Regional / Davao City'
-                                ? 'Davao City'
-                                : item.municipality}
-                            </td>
-                            <td className="hidden xl:table-cell px-5 py-3.5 align-middle whitespace-nowrap">
-                              {item.status === 'Expired' ? (
-                                <span className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200">
-                                  Expired
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                  <MaterialIcon
-                                    name="verified"
-                                    className="w-3.5 h-3.5 text-emerald-600"
-                                  />
-                                  <span>Verified</span>
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-5 py-3.5 align-middle text-right whitespace-nowrap">
-                              <Link
-                                href={`/assessors-trainers?selected=${encodeURIComponent(item.id)}`}
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8] hover:underline"
-                              >
-                                <span>View</span>
-                                <MaterialIcon name="arrow_forward" className="w-3.5 h-3.5" />
-                              </Link>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                  </>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <Link
-            href={getRouteForCategory(activeTab)}
-            className="flex items-center justify-center gap-1.5 w-full bg-slate-50 hover:bg-blue-50/60 border-t border-slate-200 px-5 py-3 text-xs font-semibold text-[#1D4ED8] transition-colors group"
-          >
-            <span>
-              View all{' '}
-              {activeTab === 'assessment'
-                ? `${counts.centers.toLocaleString()} Assessment Centers`
-                : activeTab === 'training'
-                  ? `${counts.trainingCenters.toLocaleString()} Training Centers`
-                  : `${counts.assessors.toLocaleString()} Assessors & Trainers`}
-            </span>
-            <MaterialIcon
-              name="arrow_forward"
-              className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform"
-            />
-          </Link>
-        </div>
-      </motion.section>
-
-      {/* 3. SECTORS & MUNICIPALITIES (SCROLL-TRIGGERED ENTRANCE) */}
+      {/* 2. SECTORS & MUNICIPALITIES (SCROLL-TRIGGERED ENTRANCE BELOW THE FOLD) */}
       <motion.section
         id="provincial-coverage"
         initial={prefersReducedMotion ? undefined : { opacity: 0, y: 24 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.15 }}
         transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-        className="scroll-mt-20 w-full bg-[#F8FAFC] border-t border-slate-200/90 py-10 sm:py-14 lg:py-16"
+        className="scroll-mt-20 w-full bg-white py-10 sm:py-14 lg:py-16"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
@@ -1044,7 +689,7 @@ export default function HomePage() {
                   return (
                     <Link
                       key={sector}
-                      href={`/search?sector=${encodeURIComponent(sector)}`}
+                      href={`/assessment-centers?sector=${encodeURIComponent(sector)}`}
                       className="block px-4 py-3 hover:bg-slate-50/90 transition-colors group"
                     >
                       <div className="flex items-center justify-between text-xs mb-1.5">
@@ -1110,7 +755,7 @@ export default function HomePage() {
                   return (
                     <Link
                       key={lgu.name}
-                      href={`/search?municipality=${encodeURIComponent(lgu.name)}`}
+                      href={`/assessment-centers?municipality=${encodeURIComponent(lgu.name)}`}
                       className="flex items-center justify-between px-4 py-3 rounded-xl border border-slate-200 bg-white hover:border-blue-600/40 hover:bg-blue-50/20 transition-all group"
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -1143,6 +788,20 @@ export default function HomePage() {
               </div>
             </div>
           </div>
+        </div>
+      </motion.section>
+
+      {/* 3. BENEFICIARIES TRAINED ANALYTICS CHARTS */}
+      <motion.section
+        id="beneficiaries-trained"
+        initial={prefersReducedMotion ? undefined : { opacity: 0, y: 24 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.1 }}
+        transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+        className="scroll-mt-16 w-full border-t border-slate-200/90 bg-[#F8FAFC] py-10 sm:py-14 lg:py-16"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <HomeBeneficiariesCharts />
         </div>
       </motion.section>
     </div>

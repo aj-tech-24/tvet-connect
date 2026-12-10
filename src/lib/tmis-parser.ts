@@ -1,7 +1,19 @@
 import * as XLSX from 'xlsx';
+import {
+  canonicalizeDavSurMunicipality,
+  resolveDistrictForMunicipality,
+} from '@/lib/beneficiaries-utils';
+import { extractExactCoordsFromAddressOrUrl } from '@/lib/plus-code';
+
+export type TmisImportFileType =
+  | 'ASSESSMENT_CENTERS'
+  | 'TRAINING_COMPENDIUM'
+  | 'PRACTITIONERS'
+  | 'BENEFICIARIES_BY_BARANGAY'
+  | 'CBTVET_CENTERS';
 
 export interface ParseResult {
-  fileType: 'ASSESSMENT_CENTERS' | 'TRAINING_COMPENDIUM' | 'PRACTITIONERS' | 'UNKNOWN';
+  fileType: TmisImportFileType | 'UNKNOWN';
   sheetNames: string[];
   selectedSheet: string;
   totalRows: number;
@@ -81,11 +93,23 @@ export function parseDateToISO(val: any): string | null {
   return null;
 }
 
-export function parseTMISWorkbook(buffer: ArrayBuffer, manualFileType?: 'ASSESSMENT_CENTERS' | 'TRAINING_COMPENDIUM' | 'PRACTITIONERS'): ParseResult {
+export function parseTMISWorkbook(buffer: ArrayBuffer, manualFileType?: TmisImportFileType): ParseResult {
   const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
   const sheetNames = workbook.SheetNames;
-  const firstSheetName = sheetNames[0];
-  const worksheet = workbook.Sheets[firstSheetName];
+
+  // Prefer explicit 'CBTVET Center' / 'Consolidated' sheet or the first visible sheet (avoiding hidden formula sheets like 'SUMMARY')
+  const sheetMeta = workbook.Workbook?.Sheets || [];
+  const cbtvetSheet = sheetNames.find((s) => /cbtvet/i.test(s.trim()));
+  const consolidatedSheet = sheetNames.find((s) => s.trim().toLowerCase() === 'consolidated');
+  const firstVisibleSheet = sheetNames.find((_, idx) => !sheetMeta[idx]?.Hidden);
+  const selectedSheetName =
+    (manualFileType === 'CBTVET_CENTERS' && cbtvetSheet) ||
+    (manualFileType === 'BENEFICIARIES_BY_BARANGAY' && consolidatedSheet) ||
+    cbtvetSheet ||
+    consolidatedSheet ||
+    firstVisibleSheet ||
+    sheetNames[0];
+  const worksheet = workbook.Sheets[selectedSheetName];
 
   // Convert to 2D array
   const raw2D: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
@@ -101,7 +125,7 @@ export function parseTMISWorkbook(buffer: ArrayBuffer, manualFileType?: 'ASSESSM
     return {
       fileType: 'UNKNOWN',
       sheetNames,
-      selectedSheet: firstSheetName,
+      selectedSheet: selectedSheetName,
       totalRows: 0,
       validRows: 0,
       anomaliesFixed: 0,
@@ -121,7 +145,9 @@ export function parseTMISWorkbook(buffer: ArrayBuffer, manualFileType?: 'ASSESSM
   const headerKeywords = [
     'ASSESSMENT', 'ACCREDITATION', 'QUALIFICATION', 'COURSE', 'PROGRAM', 
     'ASSESSOR', 'TRAINER', 'INSTITUTION', 'ADDRESS', 'REGION', 'PROVINCE', 
-    'SECTOR', 'DURATION', 'NAME', 'LONGITUDE', 'LATITUDE', 'DATE', 'CENTER', 'STATUS'
+    'SECTOR', 'DURATION', 'NAME', 'LONGITUDE', 'LATITUDE', 'DATE', 'CENTER', 'STATUS',
+    'MUNICIPALITY', 'BARANGAY', 'BENEFICIARIES', 'TRAINED',
+    'CBTVET', 'FOCAL', 'CATEGORY', 'CONTACT'
   ];
 
   for (let r = 0; r < Math.min(25, raw2D.length); r++) {
@@ -152,11 +178,23 @@ export function parseTMISWorkbook(buffer: ArrayBuffer, manualFileType?: 'ASSESSM
   // Determine file type
   let fileType: ParseResult['fileType'] = manualFileType || 'UNKNOWN';
   if (fileType === 'UNKNOWN') {
+    const hasCbtvetHeaders =
+      allHeaderStr.includes('CBTVET') ||
+      (allHeaderStr.includes('FOCAL') && allHeaderStr.includes('CATEGORY'));
+    const hasBeneficiaryHeaders =
+      allHeaderStr.includes('BARANGAY') &&
+      (allHeaderStr.includes('BENEFICIARIES') ||
+        allHeaderStr.includes('TRAINED') ||
+        allHeaderStr.includes('MUNICIPALITY'));
     const hasPractitionerHeaders = allHeaderStr.includes('ASSESSOR') || allHeaderStr.includes('DESIGNATION') || allHeaderStr.includes('BIRTH') || allHeaderStr.includes('TRAINER');
     const hasAssessmentHeaders = allHeaderStr.includes('ASSESSMENT') || allHeaderStr.includes('LONGITUDE') || allHeaderStr.includes('LATITUDE') || allHeaderStr.includes('AC_NO');
     const hasCompendiumHeaders = allHeaderStr.includes('COURSE') || allHeaderStr.includes('PROGRAM_REG') || allHeaderStr.includes('WTR') || allHeaderStr.includes('DURATION') || allHeaderStr.includes('COMPENDIUM');
 
-    if (hasPractitionerHeaders) {
+    if (hasCbtvetHeaders) {
+      fileType = 'CBTVET_CENTERS';
+    } else if (hasBeneficiaryHeaders) {
+      fileType = 'BENEFICIARIES_BY_BARANGAY';
+    } else if (hasPractitionerHeaders) {
       fileType = 'PRACTITIONERS';
     } else if (hasAssessmentHeaders) {
       fileType = 'ASSESSMENT_CENTERS';
@@ -348,13 +386,164 @@ export function parseTMISWorkbook(buffer: ArrayBuffer, manualFileType?: 'ASSESSM
         date_accredited: dateAccredited,
         valid_until: validUntil
       });
+    } else if (fileType === 'BENEFICIARIES_BY_BARANGAY') {
+      const rawMuni = String(
+        getField(rowObj, ['MUNICIPALITY_CITY', 'MUNICIPALITY', 'CITY_MUNICIPALITY', 'LGU', 'CITY'])
+      ).trim();
+      const rawBarangay = String(
+        getField(rowObj, ['BARANGAY', 'BRGY', 'NAME_OF_BARANGAY', 'NAME_OF_BARANGGAY'])
+      ).trim();
+
+      // Skip subtotal/total footer rows or empty identifiers
+      if (
+        !rawMuni ||
+        !rawBarangay ||
+        /^(total|grand\s*total|subtotal)/i.test(rawMuni) ||
+        /^(total|grand\s*total|subtotal)/i.test(rawBarangay)
+      ) {
+        return;
+      }
+
+      const municipality = canonicalizeDavSurMunicipality(rawMuni);
+      const district = resolveDistrictForMunicipality(municipality);
+
+      const rawCountVal = getField(rowObj, [
+        'BENEFICIARIES_TRAINED',
+        'BENEFICIARIES',
+        'TRAINED',
+        'TOTAL',
+        'COUNT',
+      ]);
+      let beneficiariesTrained = 0;
+      if (rawCountVal !== '' && rawCountVal !== null && rawCountVal !== undefined) {
+        const numeric =
+          typeof rawCountVal === 'number'
+            ? rawCountVal
+            : parseFloat(String(rawCountVal).replace(/[^\d.-]/g, ''));
+        if (!isNaN(numeric) && numeric >= 0) {
+          beneficiariesTrained = Math.round(numeric);
+        } else {
+          anomaliesFixed++;
+          warnings.push(
+            `Row ${rowIdx + headerRowIndex + 2} (${municipality} - ${rawBarangay}): Non-numeric beneficiaries value "${rawCountVal}" coerced to 0.`
+          );
+        }
+      }
+
+      const rawNo = getField(rowObj, ['NO_', 'NO', 'ROW', 'ID']);
+      const parsedNo =
+        rawNo !== '' && !isNaN(Number(rawNo)) ? Math.round(Number(rawNo)) : rowIdx + 1;
+
+      const existingIdx = cleanData.findIndex(
+        (item) =>
+          item.municipality.toLowerCase() === municipality.toLowerCase() &&
+          item.barangay.toLowerCase() === rawBarangay.toLowerCase()
+      );
+      const entry = {
+        source_no: parsedNo,
+        municipality,
+        district,
+        barangay: rawBarangay,
+        beneficiaries_trained: beneficiariesTrained,
+      };
+      if (existingIdx >= 0) {
+        anomaliesFixed++;
+        warnings.push(
+          `Row ${rowIdx + headerRowIndex + 2} (${municipality} - ${rawBarangay}): Duplicate barangay row merged.`
+        );
+        cleanData[existingIdx] = entry;
+      } else {
+        cleanData.push(entry);
+      }
+    } else if (fileType === 'CBTVET_CENTERS') {
+      const centerName = String(
+        getField(rowObj, ['CBTVET_CENTERS', 'CBTVET_CENTER', 'CBTVET', 'CENTER_NAME', 'NAME'])
+      ).trim();
+      if (!centerName || /^(total|grand\s*total)/i.test(centerName)) return;
+
+      const category = String(getField(rowObj, ['CATEGORY', 'TYPE']) || 'Municipality').trim();
+      const address = String(getField(rowObj, ['ADDRESS', 'LOCATION']) || 'Davao del Sur').trim();
+      const focalPerson = String(getField(rowObj, ['FOCAL_PERSON', 'FOCAL', 'COORDINATOR', 'HEAD']) || '').trim() || null;
+
+      let rawContact = String(
+        getField(rowObj, ['CONTACT_NUMBER', 'CONTACT_NO', 'CONTACT', 'PHONE', 'MOBILE']) || ''
+      ).trim();
+      // Normalize 10-digit PH mobile numbers missing leading 0 (e.g. 9392862111 -> 09392862111)
+      if (/^9\d{9}$/.test(rawContact)) {
+        rawContact = `0${rawContact}`;
+        anomaliesFixed++;
+        warnings.push(
+          `Row ${rowIdx + headerRowIndex + 2} (${centerName}): Prepended leading 0 to 10-digit mobile number.`
+        );
+      }
+
+      // Extract hyperlink on the Address cell if present in the worksheet
+      const addressColIdx = normalizedHeaders.findIndex((h: string) =>
+        h.includes('ADDRESS') || h.includes('LOCATION')
+      );
+      let mapsUrl: string | null = null;
+      if (addressColIdx >= 0) {
+        const cellAddress = XLSX.utils.encode_cell({
+          r: headerRowIndex + 1 + rowIdx,
+          c: addressColIdx,
+        });
+        const target = worksheet[cellAddress]?.l?.Target;
+        if (target && /^https?:\/\//i.test(String(target))) {
+          mapsUrl = String(target).trim();
+        }
+      }
+
+      // Infer canonical municipality from address or center name
+      const haystack = `${centerName} ${address}`;
+      const knownLgus = [
+        'Digos City',
+        'Digos',
+        'Bansalan',
+        'Hagonoy',
+        'Kiblawan',
+        'Magsaysay',
+        'Malalag',
+        'Matanao',
+        'Padada',
+        'Santa Cruz',
+        'Sta. Cruz',
+        'Sta Cruz',
+        'Sulop',
+      ];
+      let municipality: string | null = null;
+      for (const candidate of knownLgus) {
+        if (new RegExp(`\\b${candidate.replace('.', '\\.')}\\b`, 'i').test(haystack)) {
+          municipality = canonicalizeDavSurMunicipality(candidate);
+          break;
+        }
+      }
+
+      const rawLon = getField(rowObj, ['LONGITUDE', 'LONG', 'LON', 'LNG']);
+      const rawLat = getField(rowObj, ['LATITUDE', 'LAT']);
+      const coordResult = sanitizeCoordinates(rawLon, rawLat);
+      const decodedCoords =
+        coordResult.latitude === undefined || coordResult.longitude === undefined
+          ? extractExactCoordsFromAddressOrUrl(address, municipality, mapsUrl)
+          : null;
+
+      cleanData.push({
+        name: centerName,
+        category,
+        municipality,
+        address,
+        contact_number: rawContact || null,
+        focal_person: focalPerson,
+        maps_url: mapsUrl,
+        latitude: coordResult.latitude ?? decodedCoords?.latitude ?? null,
+        longitude: coordResult.longitude ?? decodedCoords?.longitude ?? null,
+      });
     }
   });
 
   return {
     fileType,
     sheetNames,
-    selectedSheet: firstSheetName,
+    selectedSheet: selectedSheetName,
     totalRows: dataRows.length,
     validRows: cleanData.length,
     anomaliesFixed,

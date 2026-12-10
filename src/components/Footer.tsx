@@ -55,8 +55,8 @@ export default function Footer() {
             <Link href="/assessors-trainers" className="hover:text-white transition-colors">
               Assessors &amp; Trainers
             </Link>
-            <Link href="/search" className="hover:text-white transition-colors">
-              Search
+            <Link href="/cbtvet-centers" className="hover:text-white transition-colors">
+              CBTVET Centers
             </Link>
             <a
               href="https://www.tesda.gov.ph"

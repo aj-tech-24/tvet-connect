@@ -13,6 +13,7 @@ import {
   SECTORS_LIST,
   UnifiedDirectoryItem,
   buildAssessmentDirectoryItems,
+  buildCbtvetDirectoryItems,
   buildTrainingCenterItems,
   formatInstitutionName,
   matchesPrecomputedCorpus,
@@ -39,13 +40,14 @@ const ListingDetailDrawer = dynamic(() => import('@/components/ListingDetailDraw
   ssr: false,
 });
 
-type DirectoryTab = 'all' | 'assessment' | 'training' | 'assessor';
+type DirectoryTab = 'all' | 'assessment' | 'training' | 'assessor' | 'cbtvet';
 
 function parseTabParam(rawTab: string | null | undefined): DirectoryTab {
   const val = (rawTab || '').toLowerCase().trim();
   if (val === 'assessment' || val === 'assessment-centers') return 'assessment';
   if (val === 'training' || val === 'training-centers' || val === 'courses') return 'training';
   if (val === 'assessor' || val === 'assessors' || val === 'assessors-trainers') return 'assessor';
+  if (val === 'cbtvet' || val === 'cbtvet-centers') return 'cbtvet';
   return 'all';
 }
 
@@ -146,6 +148,17 @@ const DirectoryListingCard = memo(function DirectoryListingCard({
 
       {/* 3. Subtitle */}
       <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-snug">{item.subtitle}</p>
+
+      {/* Center Manager / Focal Person */}
+      {item.manager && item.category === 'assessment' && (
+        <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-600">
+          <MaterialIcon name="badge" className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <span className="truncate">
+            <span className="text-slate-400">Center Manager:</span>{' '}
+            <span className="font-medium text-slate-800">{item.manager}</span>
+          </span>
+        </div>
+      )}
 
       {/* 4. Qualifications / Meta Chips Row */}
       {visibleChips.length > 0 && (
@@ -405,7 +418,7 @@ const FilterControlsPanel = memo(function FilterControlsPanel({
 });
 
 export interface DirectoryViewProps {
-  mode?: 'search' | 'assessment' | 'training' | 'assessor';
+  mode?: 'search' | 'assessment' | 'training' | 'assessor' | 'cbtvet';
 }
 
 export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
@@ -420,7 +433,9 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
         ? '/training-centers'
         : mode === 'assessor'
           ? '/assessors-trainers'
-          : '/search';
+          : mode === 'cbtvet'
+            ? '/cbtvet-centers'
+            : '/search';
 
   const {
     groupedCenters,
@@ -428,6 +443,8 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
     groupedTrainingCenters,
     trainingCenterItems,
     groupedPractitioners,
+    groupedCbtvetCenters,
+    cbtvetCenterItems,
     allItems,
     isLoading,
   } = useDirectoryDataset(mode === 'search' ? 'all' : mode);
@@ -453,7 +470,10 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
     const sec = searchParams?.get('sector');
     return sec ? [sec] : [];
   });
-  const [selectedRole, setSelectedRole] = useState<'all' | 'assessor' | 'trainer'>('all');
+  const [selectedRole, setSelectedRole] = useState<'all' | 'assessor' | 'trainer'>(() => {
+    const r = (searchParams?.get('role') || '').toLowerCase().trim();
+    return r === 'assessor' || r === 'trainer' ? r : 'all';
+  });
   const [selectedProgramStatus, setSelectedProgramStatus] = useState<'all' | 'WTR' | 'RTP'>('all');
 
   // Pagination state (synced with ?page=)
@@ -531,8 +551,11 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
     const q = searchParams?.get('q') ?? searchParams?.get('search');
     const muni = searchParams?.get('municipality');
     const sec = searchParams?.get('sector');
+    const roleParam = (searchParams?.get('role') || '').toLowerCase().trim();
+    const normalizedRole: 'all' | 'assessor' | 'trainer' =
+      roleParam === 'assessor' || roleParam === 'trainer' ? roleParam : 'all';
 
-    const routeKey = `${mode}|${tabParam ?? ''}|${q ?? ''}|${muni ?? ''}|${sec ?? ''}`;
+    const routeKey = `${mode}|${tabParam ?? ''}|${q ?? ''}|${muni ?? ''}|${sec ?? ''}|${normalizedRole}`;
     if (prevRouteKeyRef.current !== routeKey) {
       prevRouteKeyRef.current = routeKey;
       setSelectedCategory(mode !== 'search' ? mode : parseTabParam(tabParam));
@@ -540,7 +563,7 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
       setSelectedMunicipality(normalizeMunicipalityParam(muni));
       setSelectedSectors(sec ? [sec] : []);
       setSelectedNcLevels([]);
-      setSelectedRole('all');
+      setSelectedRole(normalizedRole);
       setSelectedProgramStatus('all');
       setSelectedCenter(null);
       setCurrentPage(parsePageParam(searchParams?.get('page')));
@@ -606,11 +629,17 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
               icon: 'badge',
               placeholder: 'Search practitioner name, qualification, or affiliation...',
             }
-          : {
-              title: 'Search',
-              icon: 'search',
-              placeholder: 'Search courses, centers, or practitioners...',
-            };
+          : selectedCategory === 'cbtvet'
+            ? {
+                title: 'CBTVET Centers',
+                icon: 'location_on',
+                placeholder: 'Search CBTVET center, municipality, address, or focal person...',
+              }
+            : {
+                title: 'Search',
+                icon: 'search',
+                placeholder: 'Search courses, centers, or practitioners...',
+              };
 
   // Pre-tokenized debounced query for O(1)-allocation filtering across 940+ entries
   const queryTokens = useMemo(
@@ -626,6 +655,8 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
       source = trainingCenterItems;
     } else if (selectedCategory === 'assessor') {
       source = groupedPractitioners;
+    } else if (selectedCategory === 'cbtvet') {
+      source = cbtvetCenterItems;
     } else {
       source = allItems;
     }
@@ -676,6 +707,7 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
     assessmentCenterItems,
     trainingCenterItems,
     groupedPractitioners,
+    cbtvetCenterItems,
     allItems,
     queryTokens,
     selectedMunicipality,
@@ -686,7 +718,9 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
   ]);
 
   const hasInteractiveMap =
-    selectedCategory === 'assessment' || selectedCategory === 'training';
+    selectedCategory === 'assessment' ||
+    selectedCategory === 'training' ||
+    selectedCategory === 'cbtvet';
 
   const activeMapSource = useMemo(
     () =>
@@ -694,8 +728,10 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
         ? groupedCenters
         : selectedCategory === 'training'
           ? groupedTrainingCenters
-          : [],
-    [selectedCategory, groupedCenters, groupedTrainingCenters]
+          : selectedCategory === 'cbtvet'
+            ? groupedCbtvetCenters
+            : [],
+    [selectedCategory, groupedCenters, groupedTrainingCenters, groupedCbtvetCenters]
   );
 
   // Synchronize map pins with filtered Assessment Centers or Training Centers
@@ -1023,6 +1059,16 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
 
   const openCenterDrawer = useCallback(
     (center: GroupedAssessmentCenter) => {
+      if (selectedCategory === 'cbtvet') {
+        const match = cbtvetCenterItems.find((i) => i.id === center.id);
+        if (match) {
+          openDrawer(match);
+        } else {
+          const built = buildCbtvetDirectoryItems([center])[0];
+          if (built) openDrawer(built);
+        }
+        return;
+      }
       if (selectedCategory === 'training') {
         const match = trainingCenterItems.find((i) => i.id === center.id);
         if (match) {
@@ -1041,7 +1087,7 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
         if (built) openDrawer(built);
       }
     },
-    [selectedCategory, trainingCenterItems, assessmentCenterItems, openDrawer]
+    [selectedCategory, cbtvetCenterItems, trainingCenterItems, assessmentCenterItems, openDrawer]
   );
 
   // On /search (selectedCategory === 'all'), do NOT dump all records until a keyword or filter is entered
@@ -1181,19 +1227,21 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsMobileFilterOpen(true)}
-              className="lg:hidden h-9 px-3 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 flex-shrink-0"
-            >
-              <MaterialIcon name="tune" className="w-4 h-4 text-slate-600" />
-              <span>Filters</span>
-              {activeFilterCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-xs font-mono font-bold tabular-nums">
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
+            {selectedCategory !== 'cbtvet' && (
+              <button
+                type="button"
+                onClick={() => setIsMobileFilterOpen(true)}
+                className="lg:hidden h-9 px-3 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 flex-shrink-0"
+              >
+                <MaterialIcon name="tune" className="w-4 h-4 text-slate-600" />
+                <span>Filters</span>
+                {activeFilterCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-xs font-mono font-bold tabular-nums">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1204,39 +1252,41 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
         className="scroll-mt-20 w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex-1 flex flex-col lg:flex-row gap-6 items-start"
       >
         {/* LEFT SIDEBAR: Filters */}
-        <aside className="hidden lg:block w-60 xl:w-64 flex-shrink-0">
-          <div className="bg-white rounded-lg p-4 border border-slate-200 space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <span className="font-semibold text-sm text-slate-900 flex items-center gap-1.5">
-                <MaterialIcon name="tune" className="w-4 h-4 text-slate-500" />
-                <span>Filters</span>
-              </span>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={clearAllFilters}
-                  className="text-xs font-semibold text-blue-700 hover:underline"
-                >
-                  Reset
-                </button>
-              )}
+        {selectedCategory !== 'cbtvet' && (
+          <aside className="hidden lg:block w-60 xl:w-64 flex-shrink-0">
+            <div className="bg-white rounded-lg p-4 border border-slate-200 space-y-5">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                <span className="font-semibold text-sm text-slate-900 flex items-center gap-1.5">
+                  <MaterialIcon name="tune" className="w-4 h-4 text-slate-500" />
+                  <span>Filters</span>
+                </span>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={clearAllFilters}
+                    className="text-xs font-semibold text-blue-700 hover:underline"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+              <FilterControlsPanel
+                isMobile={false}
+                selectedCategory={selectedCategory}
+                selectedRole={selectedRole}
+                selectedProgramStatus={selectedProgramStatus}
+                selectedMunicipality={selectedMunicipality}
+                selectedNcLevels={selectedNcLevels}
+                selectedSectors={selectedSectors}
+                onSelectRole={setSelectedRole}
+                onSelectProgramStatus={setSelectedProgramStatus}
+                onSelectMunicipality={setSelectedMunicipality}
+                onToggleNcLevel={toggleNcLevel}
+                onToggleSector={toggleSector}
+              />
             </div>
-            <FilterControlsPanel
-              isMobile={false}
-              selectedCategory={selectedCategory}
-              selectedRole={selectedRole}
-              selectedProgramStatus={selectedProgramStatus}
-              selectedMunicipality={selectedMunicipality}
-              selectedNcLevels={selectedNcLevels}
-              selectedSectors={selectedSectors}
-              onSelectRole={setSelectedRole}
-              onSelectProgramStatus={setSelectedProgramStatus}
-              onSelectMunicipality={setSelectedMunicipality}
-              onToggleNcLevel={toggleNcLevel}
-              onToggleSector={toggleSector}
-            />
-          </div>
-        </aside>
+          </aside>
+        )}
 
         {/* MAIN RESULTS + CONDITIONAL MAP SPLIT */}
         <div className="flex-1 min-w-0 w-full flex flex-col xl:flex-row gap-6 items-start">
@@ -1605,7 +1655,7 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
       )}
 
       {/* 4. MOBILE FILTER SLIDE-OVER DRAWER */}
-      {isMobileFilterOpen && (
+      {selectedCategory !== 'cbtvet' && isMobileFilterOpen && (
         <div
           className="fixed inset-0 z-50 lg:hidden overflow-hidden"
           role="dialog"

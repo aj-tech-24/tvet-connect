@@ -10,6 +10,7 @@ import {
   PublicPractitioner,
 } from '@/lib/types';
 import { extractMunicipality } from '@/lib/dpa-mask';
+import { extractExactCoordsFromAddressOrUrl } from '@/lib/plus-code';
 
 export const DAVSUR_MUNICIPALITIES = [
   'Digos City',
@@ -200,9 +201,9 @@ export interface UnifiedDirectoryItem {
   name: string;
   subtitle: string;
   institutionName?: string;
-  category: 'assessment' | 'training' | 'assessor';
-  categoryLabel: 'Assessment Center' | 'Training Center' | 'Assessor';
-  drawerBadge: 'Assessment Center' | 'Training Center' | 'Certified Assessor';
+  category: 'assessment' | 'training' | 'assessor' | 'cbtvet';
+  categoryLabel: 'Assessment Center' | 'Training Center' | 'Assessor' | 'CBTVET Center';
+  drawerBadge: 'Assessment Center' | 'Training Center' | 'Certified Assessor' | 'CBTVET Center';
   locationContext: string;
   municipality: string;
   region: string;
@@ -912,7 +913,7 @@ export function buildAssessmentDirectoryItems(
       })),
       status: ac.status_badge,
       searchCorpus: normalizeSearchText(
-        `${ac.assessment_center} ${ac.address} ${muni} ${ac.sectors.join(' ')} ${ac.qualifications
+        `${ac.assessment_center} ${ac.address} ${muni} ${ac.center_manager || ''} ${ac.sectors.join(' ')} ${ac.qualifications
           .map((q) => q.qualification_title)
           .join(' ')}`
       ),
@@ -1186,13 +1187,105 @@ export function groupPractitionerItems(
   return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export type DatasetScope = 'all' | 'assessment' | 'training' | 'assessor';
+export interface PublicCbtvetCenter {
+  id: string;
+  name: string;
+  category: string;
+  municipality: string | null;
+  address: string;
+  contact_number: string | null;
+  focal_person: string | null;
+  maps_url: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  updated_at?: string;
+}
+
+export function groupCbtvetCenters(
+  rows: PublicCbtvetCenter[]
+): GroupedAssessmentCenter[] {
+  return rows.map((row) => {
+    const muni =
+      row.municipality || extractMunicipality(row.address) || 'Davao del Sur';
+    const decoded =
+      row.latitude == null || row.longitude == null
+        ? extractExactCoordsFromAddressOrUrl(row.address, muni, row.maps_url)
+        : null;
+    const [resolvedLat, resolvedLng] = resolveAddressCoordinates(
+      row.address,
+      row.name,
+      muni,
+      row.latitude ?? decoded?.latitude,
+      row.longitude ?? decoded?.longitude
+    );
+    return {
+      id: `cbtvet-${row.id}`,
+      assessment_center: row.name,
+      address: row.address,
+      latitude: resolvedLat,
+      longitude: resolvedLng,
+      center_manager: row.focal_person || undefined,
+      telephone: sanitizePhone(row.contact_number),
+      sectors: [row.category || 'Municipality'],
+      qualifications: [],
+      status_badge: 'Active',
+    };
+  });
+}
+
+export function buildCbtvetDirectoryItems(
+  grouped: GroupedAssessmentCenter[],
+  rawRows: PublicCbtvetCenter[] = []
+): UnifiedDirectoryItem[] {
+  const rawById = new Map(rawRows.map((r) => [`cbtvet-${r.id}`, r]));
+  return grouped.map((c) => {
+    const raw = rawById.get(c.id);
+    const muni =
+      raw?.municipality || extractMunicipality(c.address) || 'Davao del Sur';
+    const categoryTag = raw?.category || c.sectors[0] || 'Municipality';
+    const chips: string[] = [categoryTag];
+    if (c.center_manager) chips.push(`Focal: ${c.center_manager}`);
+    if (c.telephone) chips.push(c.telephone);
+
+    return {
+      id: c.id,
+      name: c.assessment_center,
+      subtitle: `${c.address} · ${muni}`,
+      institutionName: c.assessment_center,
+      category: 'cbtvet',
+      categoryLabel: 'CBTVET Center',
+      drawerBadge: 'CBTVET Center',
+      locationContext: formatLocationContext(muni, 'Region XI'),
+      municipality: muni,
+      region: 'Region XI',
+      district: getActualDistrict(muni),
+      streetAddress: c.address,
+      address: c.address,
+      phone: c.telephone,
+      telephone: c.telephone,
+      manager: c.center_manager,
+      latitude: c.latitude,
+      longitude: c.longitude,
+      sector: categoryTag,
+      chips,
+      courses: [],
+      status: 'Active',
+      searchCorpus: normalizeSearchText(
+        `${c.assessment_center} ${c.address} ${muni} ${categoryTag} ${c.center_manager || ''} ${c.telephone || ''}`
+      ),
+      sectorCorpus: `${categoryTag} community-based tvet`.toLowerCase(),
+    };
+  });
+}
+
+export type DatasetScope = 'all' | 'assessment' | 'training' | 'assessor' | 'cbtvet' | 'none';
 
 export function getRouteForCategory(
-  category: 'assessment' | 'training' | 'assessor'
+  category: 'assessment' | 'training' | 'assessor' | 'cbtvet'
 ): string {
   if (category === 'assessment') return '/assessment-centers';
   if (category === 'training') return '/training-centers';
+  if (category === 'cbtvet') return '/cbtvet-centers';
   return '/assessors-trainers';
 }
 
@@ -1200,6 +1293,7 @@ export function useDirectoryDataset(scope: DatasetScope = 'all') {
   const needCenters = scope === 'all' || scope === 'assessment';
   const needPrograms = scope === 'all' || scope === 'training';
   const needPractitioners = scope === 'all' || scope === 'assessor';
+  const needCbtvet = scope === 'all' || scope === 'cbtvet';
   const needStats = scope === 'all';
 
   const centersQuery = useQuery<PublicAssessmentCenter[]>({
@@ -1266,14 +1360,32 @@ export function useDirectoryDataset(scope: DatasetScope = 'all') {
     refetchOnWindowFocus: false,
   });
 
+  const cbtvetQuery = useQuery<PublicCbtvetCenter[]>({
+    queryKey: ['pub-cbtvet-centers'],
+    queryFn: async () => {
+      try {
+        const res = await fetch('/api/cbtvet-centers');
+        const json = await res.json();
+        return json.success && Array.isArray(json.data) ? json.data : [];
+      } catch {
+        return [];
+      }
+    },
+    enabled: needCbtvet,
+    staleTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
   const dbCenters = centersQuery.data ?? [];
   const dbPrograms = programsQuery.data ?? [];
   const dbPractitioners = practitionersQuery.data ?? [];
+  const dbCbtvet = cbtvetQuery.data ?? [];
 
   const isLoading =
     (needCenters && centersQuery.isLoading) ||
     (needPrograms && programsQuery.isLoading) ||
-    (needPractitioners && practitionersQuery.isLoading);
+    (needPractitioners && practitionersQuery.isLoading) ||
+    (needCbtvet && cbtvetQuery.isLoading);
 
   const useCentersFallback = needCenters && !centersQuery.isLoading && dbCenters.length === 0;
   const useProgramsFallback = needPrograms && !programsQuery.isLoading && dbPrograms.length === 0;
@@ -1315,9 +1427,24 @@ export function useDirectoryDataset(scope: DatasetScope = 'all') {
     [needPractitioners, dbPractitioners, usePractitionersFallback]
   );
 
+  const groupedCbtvetCenters = useMemo(
+    () => (needCbtvet ? groupCbtvetCenters(dbCbtvet) : []),
+    [needCbtvet, dbCbtvet]
+  );
+
+  const cbtvetCenterItems = useMemo(
+    () => buildCbtvetDirectoryItems(groupedCbtvetCenters, dbCbtvet),
+    [groupedCbtvetCenters, dbCbtvet]
+  );
+
   const allItems = useMemo<UnifiedDirectoryItem[]>(
-    () => [...assessmentCenterItems, ...trainingCenterItems, ...groupedPractitioners],
-    [assessmentCenterItems, trainingCenterItems, groupedPractitioners]
+    () => [
+      ...assessmentCenterItems,
+      ...trainingCenterItems,
+      ...groupedPractitioners,
+      ...cbtvetCenterItems,
+    ],
+    [assessmentCenterItems, trainingCenterItems, groupedPractitioners, cbtvetCenterItems]
   );
 
   const counts = useMemo<DirectoryCounts>(() => {
@@ -1378,6 +1505,8 @@ export function useDirectoryDataset(scope: DatasetScope = 'all') {
     trainingCenterItems,
     trainingCourses: trainingCenterItems,
     groupedPractitioners,
+    groupedCbtvetCenters,
+    cbtvetCenterItems,
     allItems,
     counts,
     sectorCounts,

@@ -332,7 +332,9 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
 
                 {item.manager && (
                   <div className="px-4 py-3">
-                    <dt className="text-xs font-medium text-slate-600">Center manager</dt>
+                    <dt className="text-xs font-medium text-slate-600">
+                      {item.category === 'cbtvet' ? 'Focal person' : 'Center manager'}
+                    </dt>
                     <dd className="mt-0.5 text-sm font-medium text-slate-900">
                       {item.manager}
                     </dd>
@@ -426,8 +428,19 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
             )}
           </dl>
 
-          {/* Section B: Accredited Qualifications / Programs */}
-          <div className="space-y-3">
+          {/* Section B: Accredited Qualifications / Programs (hidden for CBTVET help centers) */}
+          {item.category === 'cbtvet' ? (
+            <div className="rounded-lg border border-blue-200/80 bg-blue-50/50 p-4 space-y-1.5">
+              <div className="text-xs font-semibold text-[#1D4ED8] flex items-center gap-1.5">
+                <MaterialIcon name="location_on" className="w-4 h-4" />
+                <span>Provincial Extension &amp; Inquiry Desk</span>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                This CBTVET Center serves as an LGU help desk for public TVET inquiries, training guidance, and coordination with the Davao del Sur Provincial Office.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-900">
                 Accredited Qualifications ({item.courses.length})
@@ -537,11 +550,14 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
               </>
             )}
           </div>
+          )}
         </div>
 
         {/* 3. Compact Footer Note */}
         <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-600 shrink-0">
-          Public TESDA registry data. Confirm schedule and slot availability directly with the center.
+          {item.category === 'cbtvet'
+            ? 'Community-Based TVET Help Center. Reach out directly to the LGU focal person for local inquiries.'
+            : 'Public TESDA registry data. Confirm schedule and slot availability directly with the center.'}
         </div>
       </div>
     </div>

@@ -2,6 +2,12 @@ import { NextResponse } from 'next/server';
 import { getDbPool } from '@/lib/server-db';
 import { invalidateDirectoryCache } from '@/lib/directory-cache';
 import { invalidateStatsCache } from '@/lib/stats-cache';
+import { invalidateBeneficiariesCache } from '@/lib/beneficiaries-cache';
+import {
+  canonicalizeDavSurMunicipality,
+  resolveDistrictForMunicipality,
+} from '@/lib/beneficiaries-utils';
+import { extractExactCoordsFromAddressOrUrl } from '@/lib/plus-code';
 import { enforceRateLimit } from '@/lib/security/rate-limit';
 import { requireAdminSession } from '@/lib/security/admin-auth';
 import {
@@ -20,6 +26,8 @@ const ALLOWED_FILE_TYPES = [
   'ASSESSMENT_CENTERS',
   'TRAINING_COMPENDIUM',
   'PRACTITIONERS',
+  'BENEFICIARIES_BY_BARANGAY',
+  'CBTVET_CENTERS',
 ] as const;
 
 const MAX_IMPORT_ROWS = 3000;
@@ -87,6 +95,254 @@ export async function POST(request: Request) {
 
     await client.query('BEGIN');
     let importedCount = 0;
+
+    if (fileType === 'BENEFICIARIES_BY_BARANGAY') {
+      const importMode = body.importMode === 'upsert' ? 'upsert' : 'replace';
+      const replaceExisting = importMode === 'replace' && body.replaceExisting !== false;
+
+      const deduped = new Map<
+        string,
+        {
+          sourceNo: number | null;
+          municipality: string;
+          district: '1st' | '2nd';
+          barangay: string;
+          beneficiariesTrained: number;
+        }
+      >();
+
+      data.forEach((d, idx) => {
+        const rawMuni = sanitizeString(d.municipality || '', 120, 'Municipality');
+        const barangay = sanitizeString(d.barangay || '', 160, 'Barangay');
+        if (!rawMuni || !barangay) return;
+
+        const municipality = canonicalizeDavSurMunicipality(rawMuni);
+        const district =
+          d.district === '1st' || d.district === '2nd'
+            ? d.district
+            : resolveDistrictForMunicipality(municipality);
+
+        let count = 0;
+        if (d.beneficiaries_trained !== undefined && d.beneficiaries_trained !== null && d.beneficiaries_trained !== '') {
+          count = Math.round(
+            sanitizeNumber(d.beneficiaries_trained, { min: 0, max: 1000000 })
+          );
+        }
+
+        const sourceNo =
+          d.source_no !== undefined && d.source_no !== null && d.source_no !== ''
+            ? Math.round(sanitizeNumber(d.source_no, { min: 0, max: 1000000 }))
+            : idx + 1;
+
+        const key = `${municipality.toLowerCase()}::${barangay.toLowerCase()}`;
+        deduped.set(key, {
+          sourceNo,
+          municipality,
+          district,
+          barangay,
+          beneficiariesTrained: count,
+        });
+      });
+
+      const cleanRows = Array.from(deduped.values());
+      if (cleanRows.length === 0) {
+        await client.query('ROLLBACK');
+        return NextResponse.json(
+          { success: false, error: 'No valid barangay beneficiary rows found to import.' },
+          { status: 400, headers: rateHeaders }
+        );
+      }
+
+      if (replaceExisting) {
+        await client.query('DELETE FROM barangay_beneficiaries');
+      }
+
+      const bRes = await client.query(
+        `INSERT INTO barangay_beneficiaries (
+          source_no, municipality, congressional_district, barangay, beneficiaries_trained, updated_by, updated_at
+        )
+        SELECT
+          u.source_no, u.municipality, u.district, u.barangay, u.cnt, $6, NOW()
+        FROM unnest(
+          $1::int[], $2::text[], $3::text[], $4::text[], $5::int[]
+        ) AS u(source_no, municipality, district, barangay, cnt)
+        ON CONFLICT (municipality, barangay) DO UPDATE SET
+          source_no = EXCLUDED.source_no,
+          congressional_district = EXCLUDED.congressional_district,
+          beneficiaries_trained = EXCLUDED.beneficiaries_trained,
+          updated_by = EXCLUDED.updated_by,
+          updated_at = NOW()
+        RETURNING id`,
+        [
+          cleanRows.map((r) => r.sourceNo),
+          cleanRows.map((r) => r.municipality),
+          cleanRows.map((r) => r.district),
+          cleanRows.map((r) => r.barangay),
+          cleanRows.map((r) => r.beneficiariesTrained),
+          actor || 'admin',
+        ]
+      );
+      importedCount = bRes.rowCount || cleanRows.length;
+
+      await client.query(
+        `INSERT INTO audit_logs (actor_user_id, action, target_table, metadata)
+         VALUES ($1, $2, $3, $4)`,
+        [
+          actor,
+          'BENEFICIARIES_BULK_IMPORT',
+          'barangay_beneficiaries',
+          JSON.stringify({
+            fileType,
+            importMode,
+            replaceExisting,
+            importedCount,
+            totalRows: data.length,
+          }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      invalidateBeneficiariesCache();
+      invalidateStatsCache();
+
+      return NextResponse.json(
+        {
+          success: true,
+          importedCount,
+          totalRows: data.length,
+        },
+        { headers: rateHeaders }
+      );
+    }
+
+    if (fileType === 'CBTVET_CENTERS') {
+      const importMode = body.importMode === 'replace' ? 'replace' : 'upsert';
+      const replaceExisting = importMode === 'replace' && body.replaceExisting !== false;
+
+      const deduped = new Map<
+        string,
+        {
+          name: string;
+          category: string;
+          municipality: string | null;
+          address: string;
+          contactNumber: string | null;
+          focalPerson: string | null;
+          mapsUrl: string | null;
+          latitude: number | null;
+          longitude: number | null;
+        }
+      >();
+
+      data.forEach((d) => {
+        const name = sanitizeString(d.name || '', 200, 'CBTVET Center Name');
+        if (!name) return;
+        const category = sanitizeString(d.category || 'Municipality', 80, 'Category');
+        const address = sanitizeString(d.address || 'Davao del Sur', 400, 'Address');
+        const rawMuni = sanitizeOptionalString(d.municipality, 120);
+        const municipality = rawMuni ? canonicalizeDavSurMunicipality(rawMuni) : null;
+        const contactNumber = sanitizeOptionalString(d.contact_number, 64);
+        const focalPerson = sanitizeOptionalString(d.focal_person, 160);
+        const rawMaps = sanitizeOptionalString(d.maps_url, 500);
+        const mapsUrl = rawMaps && /^https?:\/\//i.test(rawMaps) ? rawMaps : null;
+        const explicitLat = safeImportCoord(d.latitude, 4, 21.5);
+        const explicitLng = safeImportCoord(d.longitude, 116, 127.5);
+        const decoded =
+          explicitLat === null || explicitLng === null
+            ? extractExactCoordsFromAddressOrUrl(address, municipality, mapsUrl)
+            : null;
+
+        deduped.set(name.toLowerCase(), {
+          name,
+          category,
+          municipality,
+          address,
+          contactNumber,
+          focalPerson,
+          mapsUrl,
+          latitude: explicitLat ?? decoded?.latitude ?? null,
+          longitude: explicitLng ?? decoded?.longitude ?? null,
+        });
+      });
+
+      const cleanRows = Array.from(deduped.values());
+      if (cleanRows.length === 0) {
+        await client.query('ROLLBACK');
+        return NextResponse.json(
+          { success: false, error: 'No valid CBTVET center rows found to import.' },
+          { status: 400, headers: rateHeaders }
+        );
+      }
+
+      if (replaceExisting) {
+        await client.query('DELETE FROM cbtvet_centers');
+      }
+
+      const cRes = await client.query(
+        `INSERT INTO cbtvet_centers (
+           name, category, municipality, address, contact_number, focal_person, maps_url, latitude, longitude, updated_by, updated_at
+         )
+         SELECT
+           u.name, u.category, u.municipality, u.address, u.contact_number, u.focal_person, u.maps_url, u.latitude, u.longitude, $10, NOW()
+         FROM unnest(
+           $1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::numeric[], $9::numeric[]
+         ) AS u(name, category, municipality, address, contact_number, focal_person, maps_url, latitude, longitude)
+         ON CONFLICT (name) DO UPDATE SET
+           category = EXCLUDED.category,
+           municipality = EXCLUDED.municipality,
+           address = EXCLUDED.address,
+           contact_number = EXCLUDED.contact_number,
+           focal_person = EXCLUDED.focal_person,
+           maps_url = COALESCE(EXCLUDED.maps_url, cbtvet_centers.maps_url),
+           latitude = COALESCE(EXCLUDED.latitude, cbtvet_centers.latitude),
+           longitude = COALESCE(EXCLUDED.longitude, cbtvet_centers.longitude),
+           updated_by = EXCLUDED.updated_by,
+           updated_at = NOW()
+         RETURNING id`,
+        [
+          cleanRows.map((r) => r.name),
+          cleanRows.map((r) => r.category),
+          cleanRows.map((r) => r.municipality),
+          cleanRows.map((r) => r.address),
+          cleanRows.map((r) => r.contactNumber),
+          cleanRows.map((r) => r.focalPerson),
+          cleanRows.map((r) => r.mapsUrl),
+          cleanRows.map((r) => r.latitude),
+          cleanRows.map((r) => r.longitude),
+          actor || 'admin',
+        ]
+      );
+      importedCount = cRes.rowCount || cleanRows.length;
+
+      await client.query(
+        `INSERT INTO audit_logs (actor_user_id, action, target_table, metadata)
+         VALUES ($1, $2, $3, $4)`,
+        [
+          actor,
+          'CBTVET_BULK_IMPORT',
+          'cbtvet_centers',
+          JSON.stringify({
+            fileType,
+            importMode,
+            replaceExisting,
+            importedCount,
+            totalRows: data.length,
+          }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      invalidateDirectoryCache();
+
+      return NextResponse.json(
+        {
+          success: true,
+          importedCount,
+          totalRows: data.length,
+        },
+        { headers: rateHeaders }
+      );
+    }
 
     // 1. Sector resolution
     const uniqueSectorNames = Array.from(

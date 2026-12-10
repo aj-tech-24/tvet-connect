@@ -12,7 +12,7 @@ export default function NotFound() {
   const handleLookup = (e: React.FormEvent) => {
     e.preventDefault();
     if (lookupNumber.trim()) {
-      router.push(`/search?q=${encodeURIComponent(lookupNumber.trim())}`);
+      router.push(`/assessment-centers?q=${encodeURIComponent(lookupNumber.trim())}`);
     }
   };
 

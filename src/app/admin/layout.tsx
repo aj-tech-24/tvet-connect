@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
   Building2,
+  MapPin,
   CalendarDays,
   GraduationCap,
   UserCheck,
@@ -100,10 +101,14 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     try {
       await Promise.all([
         fetch('/api/stats?fresh=true'),
+        fetch('/api/beneficiaries?fresh=true'),
         fetch('/api/admin/expiry-alerts?fresh=true'),
       ]);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['admin-stats'] }),
+        queryClient.invalidateQueries({ queryKey: ['pub-beneficiaries'] }),
+        queryClient.invalidateQueries({ queryKey: ['pub-cbtvet-centers'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-cbtvet-centers'] }),
         queryClient.invalidateQueries({ queryKey: ['admin-expiry-alerts'] }),
         queryClient.invalidateQueries({ queryKey: ['admin-audit-logs'] }),
       ]);
@@ -138,6 +143,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       groupLabel: 'Registry Data',
       items: [
         { label: 'Assessment Centers', href: '/admin/centers', icon: Building2 },
+        { label: 'CBTVET Centers', href: '/admin/cbtvet-centers', icon: MapPin },
         { label: 'Assessment Scheduling', href: '/admin/scheduling', icon: CalendarDays },
         { label: 'Training Centers', href: '/admin/programs', icon: GraduationCap },
         { label: 'Assessors & Trainers', href: '/admin/practitioners', icon: UserCheck },
@@ -157,6 +163,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     if (pathname === '/admin') return 'Overview';
     if (pathname.startsWith('/admin/renewals')) return 'Renewal Queue';
     if (pathname.startsWith('/admin/centers')) return 'Assessment Centers';
+    if (pathname.startsWith('/admin/cbtvet-centers')) return 'CBTVET Centers';
     if (pathname.startsWith('/admin/scheduling')) return 'Assessment Scheduling';
     if (pathname.startsWith('/admin/programs')) return 'Training Centers';
     if (pathname.startsWith('/admin/practitioners')) return 'Assessors & Trainers';
