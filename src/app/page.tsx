@@ -12,6 +12,10 @@ import {
   useTransform,
 } from 'framer-motion';
 import MaterialIcon, { MaterialIconName } from '@/components/MaterialIcon';
+import {
+  AnimatedProgressBar,
+  SpringSegmentedToggle,
+} from '@/components/common/MotionPrimitives';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import {
   useDirectoryDataset,
@@ -271,13 +275,17 @@ export default function HomePage() {
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-8 xl:gap-12 items-center">
             {/* TIER 2 — LEFT (6 cols): Headline & Command Search */}
-            <div className="lg:col-span-6 space-y-3.5 sm:space-y-5">
-              <div className="space-y-1.5 sm:space-y-2.5">
-                <h1 className="text-2xl sm:text-4xl lg:text-[2.6rem] xl:text-[2.85rem] font-extrabold tracking-tight text-slate-950 leading-tight">
-                  Davao del Sur <span className="text-[#D71313]">TVET</span> Directory
+            <div className="lg:col-span-6 space-y-5 sm:space-y-6">
+              <div className="space-y-3">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/[0.05] border border-slate-200/90 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-700">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#1D4ED8]" />
+                  <span>Provincial TVET Registry</span>
+                </div>
+                <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] xl:text-[3rem] font-extrabold tracking-tight text-slate-950 leading-[1.12]">
+                  Davao del Sur <span className="text-[#1D4ED8]">TVET</span> Directory
                 </h1>
-                <p className="text-xs sm:text-sm lg:text-base text-slate-600 max-w-xl">
-                  Accredited assessment venues, training institutions, and certified practitioners.
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-xl">
+                  Accredited assessment venues, registered training institutions, community help centers, and certified practitioners across the province.
                 </p>
               </div>
 
@@ -394,17 +402,17 @@ export default function HomePage() {
               </div>
 
               {/* Clean Quick-Filter Chips */}
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="space-y-2">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                   Popular Qualifications
                 </div>
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 py-0.5 flex-nowrap sm:flex-wrap">
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 py-0.5 flex-nowrap sm:flex-wrap">
                   {QUICK_SEARCH_CHIPS.map((chip) => (
                     <button
                       key={chip}
                       type="button"
                       onClick={() => router.push(`/assessment-centers?q=${encodeURIComponent(chip)}`)}
-                      className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-300 hover:text-[#1D4ED8] text-xs font-medium text-slate-600 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-600 whitespace-nowrap shrink-0 sm:shrink"
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#1D4ED8]/50 hover:bg-blue-50/40 hover:text-[#1D4ED8] text-xs font-medium text-slate-700 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] whitespace-nowrap shrink-0 sm:shrink"
                     >
                       {chip}
                     </button>
@@ -419,18 +427,18 @@ export default function HomePage() {
               onMouseLeave={() => setIsTickerPaused(false)}
               className="lg:col-span-6"
             >
-              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-md shadow-slate-900/[0.03] overflow-hidden transition-all duration-300">
-                {/* Header: Status Beacon & Total Active Records Badge */}
-                <div className="px-4 sm:px-5 py-3 sm:py-3.5 bg-slate-50/80 border-b border-slate-200/80 flex items-center justify-between">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-lg shadow-slate-900/[0.04] overflow-hidden transition-all duration-300">
+                {/* 30% Secondary: Deep Slate / Navy Header Bar for Visual Contrast & Hierarchy */}
+                <div className="px-5 py-3.5 bg-[#0F172A] text-white flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <MaterialIcon name="analytics" className="w-4 h-4 text-[#1D4ED8] shrink-0" />
-                    <span className="text-xl sm:text-sm font-bold text-slate-800 tracking-tight">
-                      Summary
+                    <MaterialIcon name="analytics" className="w-4 h-4 text-blue-400 shrink-0" />
+                    <span className="font-display text-sm font-bold tracking-tight text-white">
+                      Registry Summary
                     </span>
                   </div>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50 text-[#1D4ED8] border border-blue-100 font-mono text-xs font-semibold">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 text-white border border-white/15 font-mono text-xs font-semibold">
                     <AnimatedCount value={counts.all} durationMs={900} />
-                    <span className="text-slate-500 font-medium">records</span>
+                    <span className="text-slate-300 font-sans font-medium">records</span>
                   </div>
                 </div>
 
@@ -486,8 +494,9 @@ export default function HomePage() {
                       <span className="text-3xl sm:text-4xl xl:text-5xl font-bold font-mono text-slate-950 group-hover:text-[#1D4ED8] transition-colors leading-none tracking-tight">
                         <AnimatedCount value={counts.trainingCenters} durationMs={900} />
                       </span>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-blue-50 text-[#1D4ED8] border border-blue-200/80">
-                        <AnimatedCount value={counts.programs} durationMs={900} /> courses
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                        <AnimatedCount value={counts.programs} durationMs={900} />
+                        <span className="font-sans">courses</span>
                       </span>
                     </div>
                     <p className="mt-1.5 text-[11px] sm:text-xs text-slate-500">
@@ -647,9 +656,9 @@ export default function HomePage() {
             type="button"
             onClick={scrollToDirectory}
             aria-label="Explore TVET Directory"
-            className="group inline-flex flex-col items-center gap-1 text-[11px] font-medium tracking-wider uppercase text-slate-400 hover:text-[#1D4ED8] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-md px-3 py-1 cursor-pointer"
+            className="group inline-flex flex-col items-center gap-1 text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-500 hover:text-[#1D4ED8] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded-md px-3 py-1 cursor-pointer"
           >
-            <span style={{ color: '#D71313' }}>Explore Directory</span>
+            <span>Explore Directory</span>
             <motion.div
               animate={prefersReducedMotion ? undefined : { y: [0, 4, 0] }}
               transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
@@ -673,15 +682,34 @@ export default function HomePage() {
         className="scroll-mt-20 w-full bg-white py-10 sm:py-14 lg:py-16"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Section Heading */}
+          <div className="mb-6 sm:mb-8">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#1D4ED8] mb-1.5">
+              <MaterialIcon name="domain" className="w-4 h-4" />
+              <span>Provincial TVET Coverage</span>
+            </div>
+            <h2 className="font-display text-2xl sm:text-[1.65rem] font-bold tracking-tight text-slate-950">
+              TVET Sectors &amp; Municipalities Across Davao del Sur
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed max-w-2xl">
+              Explore accredited assessment centers, training programs, and practitioners by industry sector or LGU across Digos City and all 9 municipalities.
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
             {/* LEFT (5 Cols): Sectors */}
             <div className="lg:col-span-5 space-y-4">
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-                Sectors
-              </h2>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#1D4ED8] mb-1">
+                  Industry Coverage
+                </p>
+                <h3 className="font-display text-xl font-bold tracking-tight text-slate-950">
+                  Sectors
+                </h3>
+              </div>
 
               <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden shadow-xs">
-                {SECTORS_LIST.map((sector) => {
+                {SECTORS_LIST.map((sector, idx) => {
                   const count = sectorCounts[sector] ?? 0;
                   const widthPct = Math.max(8, Math.round((count / maxSectorCount) * 100));
                   const sectorIcon = SECTOR_ICONS[sector];
@@ -704,12 +732,13 @@ export default function HomePage() {
                           {count.toLocaleString()}
                         </span>
                       </div>
-                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                        <div
-                          style={{ width: `${widthPct}%` }}
-                          className="h-full bg-[#1D4ED8]/80 group-hover:bg-[#1D4ED8] rounded-full transition-all"
-                        />
-                      </div>
+                      <AnimatedProgressBar
+                        percent={widthPct}
+                        delay={idx * 0.04}
+                        heightClass="h-1.5"
+                        trackClass="bg-slate-100"
+                        fillClass="bg-[#1D4ED8]/85 group-hover:bg-[#1D4ED8]"
+                      />
                     </Link>
                   );
                 })}
@@ -718,35 +747,29 @@ export default function HomePage() {
 
             {/* RIGHT (7 Cols): Municipalities */}
             <div className="lg:col-span-7 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-                  Municipalities
-                </h2>
-
-                <div className="inline-flex items-center gap-1 p-1 rounded-lg border border-slate-200 bg-white">
-                  {(
-                    [
-                      { id: 'all', label: 'All' },
-                      { id: '1st', label: '1st District' },
-                      { id: '2nd', label: '2nd District' },
-                    ] as const
-                  ).map((d) => {
-                    const isActive = districtFilter === d.id;
-                    return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => setDistrictFilter(d.id)}
-                        className={`px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${isActive
-                          ? 'bg-slate-900 text-white font-semibold'
-                          : 'text-slate-600 hover:text-slate-900 font-medium'
-                          }`}
-                      >
-                        {d.label}
-                      </button>
-                    );
-                  })}
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#1D4ED8] mb-1">
+                    Local Government Units
+                  </p>
+                  <h3 className="font-display text-xl font-bold tracking-tight text-slate-950">
+                    Municipalities
+                  </h3>
                 </div>
+
+                <SpringSegmentedToggle<DistrictFilter>
+                  layoutId="home-municipality-district-pill"
+                  ariaLabel="Filter municipalities by district"
+                  value={districtFilter}
+                  onChange={setDistrictFilter}
+                  size="sm"
+                  className="bg-white"
+                  options={[
+                    { id: 'all', label: 'All' },
+                    { id: '1st', label: '1st District' },
+                    { id: '2nd', label: '2nd District' },
+                  ]}
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

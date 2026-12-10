@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ResponsiveContainer,
   BarChart,
@@ -16,7 +17,14 @@ import {
   AreaChart,
   Area,
   Sector,
+  LabelList,
 } from 'recharts';
+import {
+  AnimatedProgressBar,
+  INFOGRAPHIC_PALETTE,
+  MOTION_EASE,
+  SpringSegmentedToggle,
+} from '@/components/common/MotionPrimitives';
 
 interface ExecutiveChartsProps {
   statsData: any;
@@ -172,14 +180,13 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
           total > 0
             ? [
                 { name: 'WTR', value: wtr, color: '#1D4ED8' },
-                { name: 'RTP', value: rtp, color: '#0D9488' },
+                { name: 'RTP', value: rtp, color: '#475569' },
               ]
             : [],
       };
     }
 
     const classList = statsData.classifications || [];
-    const palette = ['#0F172A', '#1D4ED8', '#0284C7', '#0D9488', '#475569', '#64748B'];
     const total = classList.reduce(
       (acc: number, curr: any) => acc + parseInt(curr.count || '0', 10),
       0
@@ -191,7 +198,7 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
       data: classList.map((c: any, i: number) => ({
         name: c.classification,
         value: parseInt(c.count || '0', 10),
-        color: palette[i % palette.length],
+        color: INFOGRAPHIC_PALETTE[i % INFOGRAPHIC_PALETTE.length],
       })),
     };
   }, [statsData, donutView]);
@@ -232,47 +239,34 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
     }));
   }, [statsData, geoView]);
 
+  const activeDonutSlice =
+    activeDonutIndex !== null && donutData.data[activeDonutIndex]
+      ? donutData.data[activeDonutIndex]
+      : null;
+
   return (
     <div className="space-y-4">
       {/* ROW 1: Sector Distribution (8 cols) + Registry Breakdown (4 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
         {/* LEFT (8 cols): Sector Distribution */}
-        <section className="xl:col-span-8 bg-white border border-slate-200 rounded-lg p-5">
+        <section className="xl:col-span-8 bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-            <h2 className="text-sm font-semibold text-slate-900">Sector Distribution</h2>
+            <h2 className="font-display text-sm font-bold text-[#0F172A] tracking-tight">
+              Sector Distribution
+            </h2>
 
-            <div
-              role="tablist"
-              aria-label="Sector metric view"
-              className="inline-flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 shrink-0"
-            >
-              {(
-                [
-                  { id: 'programs', label: 'Programs' },
-                  { id: 'centers', label: 'Centers' },
-                  { id: 'practitioners', label: 'Practitioners' },
-                  { id: 'all', label: 'All' },
-                ] as const
-              ).map((tab) => {
-                const active = sectorMetric === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setSectorMetric(tab.id)}
-                    className={`px-2.5 py-1 rounded text-xs font-medium transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                      active
-                        ? 'bg-white text-slate-900 font-semibold shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SpringSegmentedToggle<SectorMetricMode>
+              layoutId="admin-sector-metric-toggle"
+              ariaLabel="Sector metric view"
+              value={sectorMetric}
+              onChange={setSectorMetric}
+              options={[
+                { id: 'programs', label: 'Programs' },
+                { id: 'centers', label: 'Centers' },
+                { id: 'practitioners', label: 'Practitioners' },
+                { id: 'all', label: 'All' },
+              ]}
+            />
           </div>
 
           {sectorMetric === 'all' && (
@@ -286,7 +280,7 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
                 <span>Centers</span>
               </span>
               <span className="inline-flex items-center gap-1.5 font-medium">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#0D9488] inline-block" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#64748B] inline-block" />
                 <span>Practitioners</span>
               </span>
             </div>
@@ -298,7 +292,7 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
             </div>
           ) : (
             <div className="divide-y divide-slate-100 pt-1">
-              {sortedSectorRows.map((row) => {
+              {sortedSectorRows.map((row, idx) => {
                 if (sectorMetric === 'all') {
                   const progPct =
                     row.programs > 0
@@ -323,40 +317,40 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
                           {row.sector}
                         </span>
                         <div className="flex items-center gap-3 text-xs font-mono tabular-nums shrink-0">
-                          <span className="text-slate-900">
+                          <span className="text-[#0F172A]">
                             <span className="inline-block w-1.5 h-1.5 rounded-xs bg-[#0F172A] mr-1 align-middle" />
                             {row.programs.toLocaleString()}
                           </span>
-                          <span className="text-blue-700">
+                          <span className="text-[#1D4ED8]">
                             <span className="inline-block w-1.5 h-1.5 rounded-xs bg-[#1D4ED8] mr-1 align-middle" />
                             {row.centers.toLocaleString()}
                           </span>
-                          <span className="text-teal-700">
-                            <span className="inline-block w-1.5 h-1.5 rounded-xs bg-[#0D9488] mr-1 align-middle" />
+                          <span className="text-slate-600">
+                            <span className="inline-block w-1.5 h-1.5 rounded-xs bg-[#64748B] mr-1 align-middle" />
                             {row.practitioners.toLocaleString()}
                           </span>
                         </div>
                       </div>
 
                       <div className="grid grid-cols-3 gap-2">
-                        <div className="h-1.5 bg-slate-100 rounded-xs overflow-hidden">
-                          <div
-                            className="h-full bg-[#0F172A] rounded-xs transition-all duration-300"
-                            style={{ width: `${progPct}%` }}
-                          />
-                        </div>
-                        <div className="h-1.5 bg-slate-100 rounded-xs overflow-hidden">
-                          <div
-                            className="h-full bg-[#1D4ED8] rounded-xs transition-all duration-300"
-                            style={{ width: `${ctrPct}%` }}
-                          />
-                        </div>
-                        <div className="h-1.5 bg-slate-100 rounded-xs overflow-hidden">
-                          <div
-                            className="h-full bg-[#0D9488] rounded-xs transition-all duration-300"
-                            style={{ width: `${pracPct}%` }}
-                          />
-                        </div>
+                        <AnimatedProgressBar
+                          percent={progPct}
+                          fillClass="bg-[#0F172A]"
+                          heightClass="h-1.5"
+                          delay={idx * 0.03}
+                        />
+                        <AnimatedProgressBar
+                          percent={ctrPct}
+                          fillClass="bg-[#1D4ED8]"
+                          heightClass="h-1.5"
+                          delay={idx * 0.03 + 0.04}
+                        />
+                        <AnimatedProgressBar
+                          percent={pracPct}
+                          fillClass="bg-[#64748B]"
+                          heightClass="h-1.5"
+                          delay={idx * 0.03 + 0.08}
+                        />
                       </div>
                     </div>
                   );
@@ -380,34 +374,45 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
                     : sectorMetric === 'centers'
                       ? sectorMaxima.sumCenters
                       : sectorMaxima.sumPractitioners;
-                const barColor =
+                const barFillClass =
                   sectorMetric === 'programs'
-                    ? '#0F172A'
+                    ? idx < 3
+                      ? 'bg-[#1D4ED8]'
+                      : 'bg-[#0F172A]'
                     : sectorMetric === 'centers'
-                      ? '#1D4ED8'
-                      : '#0D9488';
+                      ? 'bg-[#1D4ED8]'
+                      : 'bg-[#334155]';
                 const widthPct = val > 0 ? Math.max(2, Math.round((val / maxVal) * 100)) : 0;
                 const sharePct = sumVal > 0 ? ((val / sumVal) * 100).toFixed(1) : '0.0';
 
                 return (
                   <div key={row.sector} className="py-2.5 space-y-1.5">
                     <div className="flex items-baseline justify-between gap-4">
-                      <span className="text-xs font-medium text-slate-900 leading-snug">
-                        {row.sector}
+                      <span className="text-xs font-medium text-slate-900 leading-snug inline-flex items-center gap-2 min-w-0">
+                        <span
+                          className={`inline-flex items-center justify-center w-4 h-4 rounded text-[10px] font-mono font-bold shrink-0 ${
+                            idx < 3
+                              ? 'bg-[#1D4ED8] text-white'
+                              : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <span className="truncate">{row.sector}</span>
                       </span>
                       <span className="text-xs font-mono tabular-nums text-slate-700 shrink-0">
-                        <strong className="font-semibold text-slate-900">
+                        <strong className="font-semibold text-[#0F172A]">
                           {val.toLocaleString()}
                         </strong>
                         <span className="text-slate-400 ml-1.5">({sharePct}%)</span>
                       </span>
                     </div>
-                    <div className="h-2 w-full bg-slate-100 rounded-xs overflow-hidden">
-                      <div
-                        className="h-full rounded-xs transition-all duration-300"
-                        style={{ width: `${widthPct}%`, backgroundColor: barColor }}
-                      />
-                    </div>
+                    <AnimatedProgressBar
+                      percent={widthPct}
+                      fillClass={barFillClass}
+                      heightClass="h-2"
+                      delay={idx * 0.035}
+                    />
                   </div>
                 );
               })}
@@ -416,42 +421,27 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
         </section>
 
         {/* RIGHT (4 cols): Registry Breakdown */}
-        <section className="xl:col-span-4 bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between">
+        <section className="xl:col-span-4 bg-white border border-slate-200 rounded-xl p-5 shadow-2xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-              <h2 className="text-sm font-semibold text-slate-900">Registry Breakdown</h2>
+              <h2 className="font-display text-sm font-bold text-[#0F172A] tracking-tight">
+                Registry Breakdown
+              </h2>
 
-              <div
-                role="tablist"
-                aria-label="Registry breakdown angle"
-                className="inline-flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 shrink-0"
-              >
-                {(
-                  [
-                    { id: 'delivery', label: 'Delivery' },
-                    { id: 'status', label: 'Status' },
-                    { id: 'classification', label: 'Types' },
-                  ] as const
-                ).map((view) => {
-                  const isActive = donutView === view.id;
-                  return (
-                    <button
-                      key={view.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => setDonutView(view.id)}
-                      className={`px-2.5 py-1 rounded text-xs font-medium transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                        isActive
-                          ? 'bg-white text-slate-900 font-semibold shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {view.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <SpringSegmentedToggle<'delivery' | 'status' | 'classification'>
+                layoutId="admin-donut-view-toggle"
+                ariaLabel="Registry breakdown angle"
+                value={donutView}
+                onChange={(val) => {
+                  setDonutView(val);
+                  setActiveDonutIndex(null);
+                }}
+                options={[
+                  { id: 'delivery', label: 'Delivery' },
+                  { id: 'status', label: 'Status' },
+                  { id: 'classification', label: 'Types' },
+                ]}
+              />
             </div>
 
             {donutData.data.length === 0 ? (
@@ -474,26 +464,61 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
                         dataKey="value"
                         onMouseEnter={(_, index) => setActiveDonutIndex(index)}
                         onMouseLeave={() => setActiveDonutIndex(null)}
-                        animationDuration={400}
+                        animationDuration={500}
                       >
                         {donutData.data.map((entry: any, index: number) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
+                          <Cell
+                            key={`cell-${index}`}
+                            fill={entry.color}
+                            opacity={
+                              activeDonutIndex === null || activeDonutIndex === index ? 1 : 0.45
+                            }
+                          />
                         ))}
                       </Pie>
                     </PieChart>
                   </ResponsiveContainer>
 
-                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                    <span className="text-xl font-bold text-slate-900 font-mono tabular-nums leading-none">
-                      {donutData.total.toLocaleString()}
-                    </span>
-                    <span className="text-[11px] font-medium text-slate-500 mt-1">
-                      {donutData.unitLabel}
-                    </span>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-4 text-center">
+                    <AnimatePresence mode="wait">
+                      {activeDonutSlice ? (
+                        <motion.div
+                          key={`slice-${activeDonutSlice.name}`}
+                          initial={{ opacity: 0, scale: 0.92 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.92 }}
+                          transition={{ duration: 0.14, ease: MOTION_EASE }}
+                          className="flex flex-col items-center"
+                        >
+                          <span className="text-lg font-bold text-[#1D4ED8] font-mono tabular-nums leading-none">
+                            {activeDonutSlice.value.toLocaleString()}
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-600 mt-1 max-w-[96px] truncate">
+                            {activeDonutSlice.name}
+                          </span>
+                        </motion.div>
+                      ) : (
+                        <motion.div
+                          key="slice-total"
+                          initial={{ opacity: 0, scale: 0.92 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.92 }}
+                          transition={{ duration: 0.14, ease: MOTION_EASE }}
+                          className="flex flex-col items-center"
+                        >
+                          <span className="text-xl font-bold text-[#0F172A] font-mono tabular-nums leading-none">
+                            {donutData.total.toLocaleString()}
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-500 mt-1">
+                            {donutData.unitLabel}
+                          </span>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 </div>
 
-                <div className="border border-slate-200 rounded-md overflow-hidden">
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
                       <tr>
@@ -514,8 +539,16 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
                           donutData.total > 0
                             ? ((entry.value / donutData.total) * 100).toFixed(1)
                             : '0.0';
+                        const isRowHighlighted = activeDonutIndex === idx;
                         return (
-                          <tr key={`${entry.name}-${idx}`} className="hover:bg-slate-50/70">
+                          <tr
+                            key={`${entry.name}-${idx}`}
+                            onMouseEnter={() => setActiveDonutIndex(idx)}
+                            onMouseLeave={() => setActiveDonutIndex(null)}
+                            className={`transition-colors cursor-default ${
+                              isRowHighlighted ? 'bg-blue-50/70' : 'hover:bg-slate-50/70'
+                            }`}
+                          >
                             <td className="px-3 py-2 text-slate-800 font-medium">
                               <span className="inline-flex items-center gap-2">
                                 <span
@@ -547,9 +580,11 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
 
       {/* ROW 2: Expiry Forecast (7 cols) + Geographic Distribution (5 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <section className="xl:col-span-7 bg-white border border-slate-200 rounded-lg p-5">
+        <section className="xl:col-span-7 bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
           <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
-            <h2 className="text-sm font-semibold text-slate-900">Expiry Forecast (12M)</h2>
+            <h2 className="font-display text-sm font-bold text-[#0F172A] tracking-tight">
+              Expiry Forecast (12M)
+            </h2>
           </div>
 
           {forecastData.length === 0 || forecastData.every((f: any) => f.total === 0) ? (
@@ -563,17 +598,17 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
                 >
                   <defs>
                     <linearGradient id="colorAcClean" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#1D4ED8" stopOpacity={0.22} />
-                      <stop offset="95%" stopColor="#1D4ED8" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#1D4ED8" stopOpacity={0.24} />
+                      <stop offset="95%" stopColor="#1D4ED8" stopOpacity={0.01} />
                     </linearGradient>
                     <linearGradient id="colorPracClean" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#0D9488" stopOpacity={0.22} />
-                      <stop offset="95%" stopColor="#0D9488" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#334155" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#334155" stopOpacity={0.01} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748B' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
+                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
                   <Tooltip content={<CustomChartTooltip />} />
                   <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} iconType="square" />
                   <Area
@@ -589,7 +624,7 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
                     type="monotone"
                     dataKey="practitioner"
                     name="Practitioners"
-                    stroke="#0D9488"
+                    stroke="#334155"
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#colorPracClean)"
@@ -600,40 +635,22 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
           )}
         </section>
 
-        <section className="xl:col-span-5 bg-white border border-slate-200 rounded-lg p-5">
+        <section className="xl:col-span-5 bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
           <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
-            <h2 className="text-sm font-semibold text-slate-900">Geographic Distribution</h2>
+            <h2 className="font-display text-sm font-bold text-[#0F172A] tracking-tight">
+              Geographic Distribution
+            </h2>
 
-            <div
-              role="tablist"
-              aria-label="Geographic grouping"
-              className="inline-flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 shrink-0"
-            >
-              {(
-                [
-                  { id: 'district', label: 'Districts' },
-                  { id: 'municipality', label: 'Municipalities' },
-                ] as const
-              ).map((view) => {
-                const isActive = geoView === view.id;
-                return (
-                  <button
-                    key={view.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => setGeoView(view.id)}
-                    className={`px-2.5 py-1 rounded text-xs font-medium transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                      isActive
-                        ? 'bg-white text-slate-900 font-semibold shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {view.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SpringSegmentedToggle<'district' | 'municipality'>
+              layoutId="admin-geo-view-toggle"
+              ariaLabel="Geographic grouping"
+              value={geoView}
+              onChange={setGeoView}
+              options={[
+                { id: 'district', label: 'Districts' },
+                { id: 'municipality', label: 'Municipalities' },
+              ]}
+            />
           </div>
 
           {geoData.length === 0 ||
@@ -646,32 +663,50 @@ export default function ExecutiveCharts({ statsData }: ExecutiveChartsProps) {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={geoData}
-                  margin={{ top: 8, right: 8, left: -16, bottom: 4 }}
+                  margin={{ top: 18, right: 8, left: 0, bottom: 4 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis
                     dataKey="name"
                     tick={{ fontSize: 10, fill: '#334155', fontWeight: 500 }}
+                    axisLine={false}
+                    tickLine={false}
                     interval={0}
                     angle={geoView === 'municipality' ? -25 : 0}
                     textAnchor={geoView === 'municipality' ? 'end' : 'middle'}
                     height={geoView === 'municipality' ? 46 : 28}
                   />
-                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
+                  <YAxis hide />
                   <Tooltip content={<CustomChartTooltip />} />
                   <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} iconType="square" />
                   <Bar
                     dataKey="trainingCenters"
                     name="Training Centers"
                     fill="#0F172A"
-                    radius={[3, 3, 0, 0]}
-                  />
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={32}
+                  >
+                    <LabelList
+                      dataKey="trainingCenters"
+                      position="top"
+                      formatter={(v: number) => (v > 0 ? v : '')}
+                      style={{ fontSize: 10, fill: '#0F172A', fontWeight: 700 }}
+                    />
+                  </Bar>
                   <Bar
                     dataKey="assessmentCenters"
                     name="Assessment Centers"
                     fill="#1D4ED8"
-                    radius={[3, 3, 0, 0]}
-                  />
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={32}
+                  >
+                    <LabelList
+                      dataKey="assessmentCenters"
+                      position="top"
+                      formatter={(v: number) => (v > 0 ? v : '')}
+                      style={{ fontSize: 10, fill: '#1D4ED8', fontWeight: 700 }}
+                    />
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>

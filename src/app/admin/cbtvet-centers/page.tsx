@@ -2,6 +2,8 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { MOTION_EASE } from '@/components/common/MotionPrimitives';
 import {
   MapPin,
   Phone,
@@ -47,6 +49,7 @@ const EMPTY_FORM = {
 
 export default function AdminCbtvetCentersPage() {
   const queryClient = useQueryClient();
+  const shouldReduceMotion = useReducedMotion();
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -160,7 +163,7 @@ export default function AdminCbtvetCentersPage() {
             <MapPin className="w-4 h-4" />
             <span>Community-Based TVET</span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+          <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F172A] tracking-tight">
             CBTVET Centers Registry
           </h1>
           <p className="text-xs text-slate-500 mt-1">
@@ -313,13 +316,26 @@ export default function AdminCbtvetCentersPage() {
       </div>
 
       {/* Add / Edit Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <h2 className="text-sm font-black text-slate-900">
-                {form.id ? 'Edit CBTVET Center' : 'Add CBTVET Center'}
-              </h2>
+      <AnimatePresence>
+        {isModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0.01 : 0.18 }}
+            className="fixed inset-0 z-50 bg-[#0F172A]/55 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 6 }}
+              transition={{ duration: shouldReduceMotion ? 0.01 : 0.2, ease: MOTION_EASE }}
+              className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden"
+            >
+              <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <h2 className="font-display text-sm font-bold text-[#0F172A]">
+                  {form.id ? 'Edit CBTVET Center' : 'Add CBTVET Center'}
+                </h2>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -465,9 +481,10 @@ export default function AdminCbtvetCentersPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }

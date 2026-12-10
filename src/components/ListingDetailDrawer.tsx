@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef, memo } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import MaterialIcon from '@/components/MaterialIcon';
+import { MOTION_EASE } from '@/components/common/MotionPrimitives';
 import { formatReadableDate } from '@/lib/date-utils';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import {
@@ -90,6 +92,7 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
   item,
   onClose,
 }: ListingDetailDrawerProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [qualSearch, setQualSearch] = useState('');
   const debouncedQualSearch = useDebounce(qualSearch, 150);
   const [qualPage, setQualPage] = useState(1);
@@ -187,13 +190,23 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
       aria-labelledby="drawer-item-title"
     >
       {/* Dark Backdrop */}
-      <div
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: shouldReduceMotion ? 0.01 : 0.22 }}
         onClick={onClose}
-        className="absolute inset-0 bg-[#0F172A]/60 transition-opacity"
+        className="absolute inset-0 bg-[#0F172A]/60 backdrop-blur-[1px]"
       />
 
       {/* Right-Side 3-Zone Drawer Panel */}
-      <div className="fixed inset-y-0 right-0 z-10 w-full sm:max-w-[480px] bg-white border-l border-slate-200 flex flex-col h-full shadow-xl">
+      <motion.div
+        initial={shouldReduceMotion ? { opacity: 0 } : { x: '100%' }}
+        animate={shouldReduceMotion ? { opacity: 1 } : { x: 0 }}
+        exit={shouldReduceMotion ? { opacity: 0 } : { x: '100%' }}
+        transition={{ duration: shouldReduceMotion ? 0.01 : 0.28, ease: MOTION_EASE }}
+        className="fixed inset-y-0 right-0 z-10 w-full sm:max-w-[480px] bg-white border-l border-slate-200 flex flex-col h-full shadow-2xl"
+      >
         {/* 1. Fixed Top Header */}
         <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-200 bg-white shrink-0">
           <div className="flex items-center justify-between gap-2">
@@ -225,7 +238,7 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
 
           <h2
             id="drawer-item-title"
-            className="mt-2 text-lg font-bold text-slate-900 leading-snug"
+            className="font-display mt-2 text-lg font-bold text-[#0F172A] leading-snug tracking-tight"
           >
             {item.name}
           </h2>
@@ -559,7 +572,7 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
             ? 'Community-Based TVET Help Center. Reach out directly to the LGU focal person for local inquiries.'
             : 'Public TESDA registry data. Confirm schedule and slot availability directly with the center.'}
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 });

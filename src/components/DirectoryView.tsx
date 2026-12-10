@@ -3,7 +3,9 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, memo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import MaterialIcon, { MaterialIconName } from '@/components/MaterialIcon';
+import { MOTION_EASE } from '@/components/common/MotionPrimitives';
 import { GroupedAssessmentCenter } from '@/lib/types';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { matchesMunicipalityFilter, normalizeMunicipalityKey, extractMunicipality } from '@/lib/dpa-mask';
@@ -112,10 +114,10 @@ const DirectoryListingCard = memo(function DirectoryListingCard({
           onActivate(item);
         }
       }}
-      className={`bg-white border rounded-xl p-3.5 sm:p-4 transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+      className={`bg-white border rounded-xl p-3.5 sm:p-4 transition-all duration-150 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
         isMapSelected
-          ? 'border-blue-600 bg-blue-50/30'
-          : 'border-slate-200 hover:border-slate-300'
+          ? 'border-[#1D4ED8] bg-blue-50/30 shadow-sm'
+          : 'border-slate-200 hover:border-slate-300 hover:shadow-md hover:-translate-y-[1px]'
       }`}
     >
       {/* 1. Top Meta Row */}
@@ -608,35 +610,41 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
 
   const activeCategoryMeta: {
     title: string;
+    subtitle: string;
     icon: MaterialIconName;
     placeholder: string;
   } =
     selectedCategory === 'assessment'
       ? {
           title: 'Assessment Centers',
+          subtitle: 'TESDA-accredited competency assessment venues',
           icon: 'domain',
-          placeholder: 'Search assessment center, qualification, NC level, or city...',
+          placeholder: 'Search center, qualification, or city...',
         }
       : selectedCategory === 'training'
         ? {
             title: 'Training Centers',
+            subtitle: 'Registered TVET training institutions and programs',
             icon: 'school',
-            placeholder: 'Search training center, accredited qualification, NC level, or city...',
+            placeholder: 'Search training center, course, or city...',
           }
         : selectedCategory === 'assessor'
           ? {
               title: 'Assessors & Trainers',
+              subtitle: 'Certified competency assessors and TVET trainers',
               icon: 'badge',
-              placeholder: 'Search practitioner name, qualification, or affiliation...',
+              placeholder: 'Search practitioner, qualification, or affiliation...',
             }
           : selectedCategory === 'cbtvet'
             ? {
                 title: 'CBTVET Centers',
+                subtitle: 'Community-based LGU inquiry and help desks',
                 icon: 'location_on',
-                placeholder: 'Search CBTVET center, municipality, address, or focal person...',
+                placeholder: 'Search CBTVET center, municipality, or focal...',
               }
             : {
-                title: 'Search',
+                title: 'Directory',
+                subtitle: 'Davao del Sur TVET registry',
                 icon: 'search',
                 placeholder: 'Search courses, centers, or practitioners...',
               };
@@ -1095,17 +1103,31 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
 
   return (
     <div className="w-full min-h-screen bg-[#FFFFFF] flex flex-col">
-      {/* 1. COMPACT CONTEXTUAL WORKSPACE HEADER */}
-      <div className="w-full bg-[#F8FAFC] border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight inline-flex items-center gap-2 shrink-0">
-              <MaterialIcon
-                name={activeCategoryMeta.icon}
-                className="w-5 h-5 text-[#1D4ED8] shrink-0"
-              />
-              <span>{activeCategoryMeta.title}</span>
-            </h1>
+      {/* 1. CONTEXTUAL WORKSPACE HEADER */}
+      <div className="w-full bg-[#F8FAFC] border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 sm:gap-4">
+          <div className="flex items-center justify-between gap-3 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#0F172A] text-white flex items-center justify-center shrink-0 shadow-xs">
+                <MaterialIcon
+                  name={activeCategoryMeta.icon}
+                  className="w-5 h-5 text-blue-400 shrink-0"
+                />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="font-display text-lg sm:text-xl font-bold text-slate-950 tracking-tight leading-tight">
+                    {activeCategoryMeta.title}
+                  </h1>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-slate-200/80 text-slate-700 tabular-nums">
+                    {filteredItems.length.toLocaleString()}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {activeCategoryMeta.subtitle}
+                </p>
+              </div>
+            </div>
 
             {/* Mobile List/Map Segmented Toggle */}
             {hasInteractiveMap && (
@@ -1138,12 +1160,12 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
             )}
           </div>
 
-          {/* Search Input + Mobile Filters Button */}
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <div ref={searchContainerRef} className="relative flex-1 min-w-0">
+          {/* Constrained Search Input + Mobile Filters Button */}
+          <div className="flex items-center gap-2 w-full md:w-auto md:shrink-0">
+            <div ref={searchContainerRef} className="relative flex-1 md:flex-initial md:w-80 lg:w-96 xl:w-[26rem] min-w-0">
               <MaterialIcon
                 name="search"
-                className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               />
               <input
                 ref={searchInputRef}
@@ -1163,7 +1185,7 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
                   }
                 }}
                 placeholder={activeCategoryMeta.placeholder}
-                className="w-full h-9 bg-white border border-slate-300 rounded-md pl-9 pr-8 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
+                className="w-full h-10 bg-white border border-slate-300 rounded-xl pl-10 pr-8 text-sm text-slate-900 placeholder:text-slate-400 shadow-2xs focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/15"
               />
               {searchTerm && (
                 <button
@@ -1650,24 +1672,41 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
       </div>
 
       {/* 3. LAZY-LOADED SLIDE-OVER DETAIL DRAWER */}
-      {activeDrawerItem && (
-        <ListingDetailDrawer item={activeDrawerItem} onClose={closeDrawer} />
-      )}
+      <AnimatePresence>
+        {activeDrawerItem && (
+          <ListingDetailDrawer
+            key={activeDrawerItem.id}
+            item={activeDrawerItem}
+            onClose={closeDrawer}
+          />
+        )}
+      </AnimatePresence>
 
       {/* 4. MOBILE FILTER SLIDE-OVER DRAWER */}
-      {selectedCategory !== 'cbtvet' && isMobileFilterOpen && (
-        <div
-          className="fixed inset-0 z-50 lg:hidden overflow-hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Filter directory"
-        >
+      <AnimatePresence>
+        {selectedCategory !== 'cbtvet' && isMobileFilterOpen && (
           <div
-            onClick={() => setIsMobileFilterOpen(false)}
-            className="absolute inset-0 bg-[#0F172A]/60"
-          />
-          <div className="fixed inset-y-0 left-0 max-w-full flex pr-10">
-            <div className="w-screen max-w-xs bg-white border-r border-slate-200 p-5 flex flex-col justify-between overflow-y-auto">
+            className="fixed inset-0 z-50 lg:hidden overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Filter directory"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={() => setIsMobileFilterOpen(false)}
+              className="absolute inset-0 bg-[#0F172A]/60 backdrop-blur-[1px]"
+            />
+            <motion.div
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.26, ease: MOTION_EASE }}
+              className="fixed inset-y-0 left-0 max-w-full flex pr-10"
+            >
+              <div className="w-screen max-w-xs bg-white border-r border-slate-200 p-5 flex flex-col justify-between overflow-y-auto shadow-2xl">
               <div className="space-y-5">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                   <span className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
@@ -1719,10 +1758,11 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
                   Reset All
                 </button>
               </div>
-            </div>
+              </div>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
   );
 }

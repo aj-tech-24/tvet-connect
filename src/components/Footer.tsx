@@ -70,11 +70,27 @@ export default function Footer() {
           </nav>
         </div>
 
-        <div className="border-t border-slate-800 mt-6 pt-5 flex flex-col sm:flex-row justify-between items-center text-[11px] text-slate-400 gap-2">
+        <div className="border-t border-slate-800 mt-6 pt-5 flex flex-col sm:flex-row justify-between items-center text-[11px] text-slate-400 gap-3">
           <span>
             &copy; {new Date().getFullYear()} TVET-<span style={{ color: "#D71313" }}>Connect</span> DavSur &middot; Davao del Sur, Philippines
           </span>
-          <span className="font-mono">DPA RA 10173 Compliant</span>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+            <Link href="/privacy" className="hover:text-white transition-colors">
+              Privacy Policy
+            </Link>
+            <Link href="/cookies" className="hover:text-white transition-colors">
+              Cookie Policy
+            </Link>
+            <Link href="/terms" className="hover:text-white transition-colors">
+              Terms &amp; Conditions
+            </Link>
+            <Link
+              href="/privacy#overview"
+              className="font-mono text-slate-300 hover:text-white transition-colors"
+            >
+              DPA RA 10173 Compliant
+            </Link>
+          </div>
         </div>
       </div>
     </footer>

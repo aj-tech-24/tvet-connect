@@ -4,7 +4,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import MaterialIcon, { MaterialIconName } from '@/components/MaterialIcon';
+import { MOTION_EASE } from '@/components/common/MotionPrimitives';
 
 type NavId = 'home' | 'centers' | 'assessor';
 
@@ -47,28 +49,28 @@ const PRACTITIONER_DROPDOWN_ITEMS: {
   href: string;
   icon: MaterialIconName;
 }[] = [
-  {
-    id: 'all',
-    label: 'All Practitioners',
-    description: 'Certified assessors & trainers',
-    href: '/assessors-trainers',
-    icon: 'badge',
-  },
-  {
-    id: 'assessor',
-    label: 'Assessors',
-    description: 'Accredited competency assessors',
-    href: '/assessors-trainers?role=assessor',
-    icon: 'fact_check',
-  },
-  {
-    id: 'trainer',
-    label: 'Trainers',
-    description: 'Certified TVET trainers',
-    href: '/assessors-trainers?role=trainer',
-    icon: 'school',
-  },
-];
+    {
+      id: 'all',
+      label: 'All Practitioners',
+      description: 'Certified assessors & trainers',
+      href: '/assessors-trainers',
+      icon: 'badge',
+    },
+    {
+      id: 'assessor',
+      label: 'Assessors',
+      description: 'Accredited competency assessors',
+      href: '/assessors-trainers?role=assessor',
+      icon: 'fact_check',
+    },
+    {
+      id: 'trainer',
+      label: 'Trainers',
+      description: 'Certified TVET trainers',
+      href: '/assessors-trainers?role=trainer',
+      icon: 'school',
+    },
+  ];
 
 function resolveActiveNavId(pathname: string): NavId | null {
   if (pathname === '/') return 'home';
@@ -95,6 +97,7 @@ function resolveActiveCenterChild(pathname: string): NavDropdownChild['id'] | nu
 
 export default function Navbar() {
   const pathname = usePathname();
+  const shouldReduceMotion = useReducedMotion();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCentersOpen, setIsCentersOpen] = useState(false);
   const [isPractitionersOpen, setIsPractitionersOpen] = useState(false);
@@ -198,17 +201,15 @@ export default function Navbar() {
             <Link
               href="/"
               aria-current={activeId === 'home' ? 'page' : undefined}
-              className={`relative inline-flex items-center gap-1.5 h-full px-3 text-sm whitespace-nowrap transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-inset ${
-                activeId === 'home'
-                  ? 'font-semibold text-[#1D4ED8]'
-                  : 'font-medium text-slate-600 hover:text-slate-900'
-              }`}
+              className={`relative inline-flex items-center gap-1.5 h-full px-3 text-sm whitespace-nowrap transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-inset ${activeId === 'home'
+                ? 'font-semibold text-[#1D4ED8]'
+                : 'font-medium text-slate-600 hover:text-slate-900'
+                }`}
             >
               <MaterialIcon
                 name="home"
-                className={`w-[18px] h-[18px] shrink-0 transition-colors ${
-                  activeId === 'home' ? 'text-[#1D4ED8]' : 'text-slate-400'
-                }`}
+                className={`w-[18px] h-[18px] shrink-0 transition-colors ${activeId === 'home' ? 'text-[#1D4ED8]' : 'text-slate-400'
+                  }`}
               />
               <span>Home</span>
               {activeId === 'home' && (
@@ -229,24 +230,21 @@ export default function Navbar() {
                   setIsCentersOpen((prev) => !prev);
                   setIsPractitionersOpen(false);
                 }}
-                className={`relative inline-flex items-center gap-1.5 h-full px-3 text-sm whitespace-nowrap transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-inset ${
-                  activeId === 'centers'
-                    ? 'font-semibold text-[#1D4ED8]'
-                    : 'font-medium text-slate-600 hover:text-slate-900'
-                }`}
+                className={`relative inline-flex items-center gap-1.5 h-full px-3 text-sm whitespace-nowrap transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-inset ${activeId === 'centers'
+                  ? 'font-semibold text-[#1D4ED8]'
+                  : 'font-medium text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 <MaterialIcon
                   name="domain"
-                  className={`w-[18px] h-[18px] shrink-0 transition-colors ${
-                    activeId === 'centers' ? 'text-[#1D4ED8]' : 'text-slate-400'
-                  }`}
+                  className={`w-[18px] h-[18px] shrink-0 transition-colors ${activeId === 'centers' ? 'text-[#1D4ED8]' : 'text-slate-400'
+                    }`}
                 />
                 <span>Centers</span>
                 <MaterialIcon
                   name="expand_more"
-                  className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
-                    isCentersOpen ? 'rotate-180' : ''
-                  } ${activeId === 'centers' ? 'text-[#1D4ED8]' : 'text-slate-400'}`}
+                  className={`w-4 h-4 shrink-0 transition-transform duration-150 ${isCentersOpen ? 'rotate-180' : ''
+                    } ${activeId === 'centers' ? 'text-[#1D4ED8]' : 'text-slate-400'}`}
                 />
                 {activeId === 'centers' && (
                   <span
@@ -256,46 +254,50 @@ export default function Navbar() {
                 )}
               </button>
 
-              {isCentersOpen && (
-                <div
-                  role="menu"
-                  aria-label="Centers directory"
-                  className="absolute left-0 top-full mt-1.5 w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 z-50"
-                >
-                  {CENTER_DROPDOWN_ITEMS.map((child) => {
-                    const isChildActive = activeCenterChild === child.id;
-                    return (
-                      <Link
-                        key={child.id}
-                        href={child.href}
-                        role="menuitem"
-                        onClick={() => setIsCentersOpen(false)}
-                        className={`flex items-start gap-2.5 px-3 py-2.5 rounded-lg transition-colors ${
-                          isChildActive
+              <AnimatePresence>
+                {isCentersOpen && (
+                  <motion.div
+                    role="menu"
+                    aria-label="Centers directory"
+                    initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+                    transition={{ duration: 0.16, ease: MOTION_EASE }}
+                    className="absolute left-0 top-full mt-1.5 w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 z-50 origin-top-left"
+                  >
+                    {CENTER_DROPDOWN_ITEMS.map((child) => {
+                      const isChildActive = activeCenterChild === child.id;
+                      return (
+                        <Link
+                          key={child.id}
+                          href={child.href}
+                          role="menuitem"
+                          onClick={() => setIsCentersOpen(false)}
+                          className={`flex items-start gap-2.5 px-3 py-2.5 rounded-lg transition-colors ${isChildActive
                             ? 'bg-blue-50/80 text-[#1D4ED8]'
                             : 'hover:bg-slate-50 text-slate-800'
-                        }`}
-                      >
-                        <div
-                          className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 mt-0.5 ${
-                            isChildActive
+                            }`}
+                        >
+                          <div
+                            className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 mt-0.5 ${isChildActive
                               ? 'bg-[#1D4ED8] text-white'
                               : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          <MaterialIcon name={child.icon} className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold">{child.label}</div>
-                          <div className="text-[11px] text-slate-500">
-                            {child.description}
+                              }`}
+                          >
+                            <MaterialIcon name={child.icon} className="w-4 h-4" />
                           </div>
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold">{child.label}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {child.description}
+                            </div>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {/* Practitioners Dropdown */}
@@ -308,24 +310,21 @@ export default function Navbar() {
                   setIsPractitionersOpen((prev) => !prev);
                   setIsCentersOpen(false);
                 }}
-                className={`relative inline-flex items-center gap-1.5 h-full px-3 text-sm whitespace-nowrap transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-inset ${
-                  activeId === 'assessor'
-                    ? 'font-semibold text-[#1D4ED8]'
-                    : 'font-medium text-slate-600 hover:text-slate-900'
-                }`}
+                className={`relative inline-flex items-center gap-1.5 h-full px-3 text-sm whitespace-nowrap transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-inset ${activeId === 'assessor'
+                  ? 'font-semibold text-[#1D4ED8]'
+                  : 'font-medium text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 <MaterialIcon
                   name="badge"
-                  className={`w-[18px] h-[18px] shrink-0 transition-colors ${
-                    activeId === 'assessor' ? 'text-[#1D4ED8]' : 'text-slate-400'
-                  }`}
+                  className={`w-[18px] h-[18px] shrink-0 transition-colors ${activeId === 'assessor' ? 'text-[#1D4ED8]' : 'text-slate-400'
+                    }`}
                 />
                 <span>Practitioners</span>
                 <MaterialIcon
                   name="expand_more"
-                  className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
-                    isPractitionersOpen ? 'rotate-180' : ''
-                  } ${activeId === 'assessor' ? 'text-[#1D4ED8]' : 'text-slate-400'}`}
+                  className={`w-4 h-4 shrink-0 transition-transform duration-150 ${isPractitionersOpen ? 'rotate-180' : ''
+                    } ${activeId === 'assessor' ? 'text-[#1D4ED8]' : 'text-slate-400'}`}
                 />
                 {activeId === 'assessor' && (
                   <span
@@ -335,50 +334,54 @@ export default function Navbar() {
                 )}
               </button>
 
-              {isPractitionersOpen && (
-                <div
-                  role="menu"
-                  aria-label="Practitioners directory"
-                  className="absolute left-0 top-full mt-1.5 w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 z-50"
-                >
-                  {PRACTITIONER_DROPDOWN_ITEMS.map((child) => {
-                    const isChildActive =
-                      activeId === 'assessor' && activePractitionerRole === child.id;
-                    return (
-                      <Link
-                        key={child.id}
-                        href={child.href}
-                        role="menuitem"
-                        onClick={() => {
-                          setIsPractitionersOpen(false);
-                          setActivePractitionerRole(child.id);
-                        }}
-                        className={`flex items-start gap-2.5 px-3 py-2.5 rounded-lg transition-colors ${
-                          isChildActive
+              <AnimatePresence>
+                {isPractitionersOpen && (
+                  <motion.div
+                    role="menu"
+                    aria-label="Practitioners directory"
+                    initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+                    transition={{ duration: 0.16, ease: MOTION_EASE }}
+                    className="absolute left-0 top-full mt-1.5 w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 z-50 origin-top-left"
+                  >
+                    {PRACTITIONER_DROPDOWN_ITEMS.map((child) => {
+                      const isChildActive =
+                        activeId === 'assessor' && activePractitionerRole === child.id;
+                      return (
+                        <Link
+                          key={child.id}
+                          href={child.href}
+                          role="menuitem"
+                          onClick={() => {
+                            setIsPractitionersOpen(false);
+                            setActivePractitionerRole(child.id);
+                          }}
+                          className={`flex items-start gap-2.5 px-3 py-2.5 rounded-lg transition-colors ${isChildActive
                             ? 'bg-blue-50/80 text-[#1D4ED8]'
                             : 'hover:bg-slate-50 text-slate-800'
-                        }`}
-                      >
-                        <div
-                          className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 mt-0.5 ${
-                            isChildActive
+                            }`}
+                        >
+                          <div
+                            className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 mt-0.5 ${isChildActive
                               ? 'bg-[#1D4ED8] text-white'
                               : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          <MaterialIcon name={child.icon} className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold">{child.label}</div>
-                          <div className="text-[11px] text-slate-500">
-                            {child.description}
+                              }`}
+                          >
+                            <MaterialIcon name={child.icon} className="w-4 h-4" />
                           </div>
-                        </div>
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold">{child.label}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {child.description}
+                            </div>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
           </nav>
@@ -387,9 +390,9 @@ export default function Navbar() {
           <div className="flex items-center justify-end justify-self-end gap-2">
             <Link
               href="/login"
-              className="hidden lg:inline-flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-md border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-50 hover:border-slate-400 transition-colors shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+              className="hidden lg:inline-flex items-center justify-center gap-1.5 h-8 sm:h-9 px-3 sm:px-4 rounded-md bg-[#1D4ED8] hover:bg-[#1E40AF] active:bg-[#1E3A8A] text-xs sm:text-sm font-semibold text-white shadow-xs transition-colors shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
             >
-              <MaterialIcon name="login" className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-600" />
+              <MaterialIcon name="login" className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" />
               <span>Login</span>
             </Link>
 
@@ -411,198 +414,196 @@ export default function Navbar() {
       </div>
 
       {/* Full Mobile Slide-Down Menu Overlay */}
-      {isMobileMenuOpen && (
-        <div
-          onClick={() => setIsMobileMenuOpen(false)}
-          className="lg:hidden fixed inset-x-0 top-14 sm:top-16 bottom-0 z-[100] bg-slate-900/40 backdrop-blur-xs flex flex-col justify-start"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full bg-white border-b border-slate-200 shadow-2xl px-4 pt-3 pb-6 space-y-2 max-h-[calc(100dvh-3.5rem)] sm:max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain"
+      <AnimatePresence>
+        {isMobileMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0.01 : 0.18 }}
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="lg:hidden fixed inset-x-0 top-14 sm:top-16 bottom-0 z-[100] bg-slate-900/40 backdrop-blur-xs flex flex-col justify-start"
           >
-            <div className="space-y-1">
-              {/* Home */}
-              <Link
-                href="/"
-                onClick={() => setIsMobileMenuOpen(false)}
-                className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                  activeId === 'home'
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -10 }}
+              transition={{ duration: 0.2, ease: MOTION_EASE }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full bg-white border-b border-slate-200 shadow-2xl px-4 pt-3 pb-6 space-y-2 max-h-[calc(100dvh-3.5rem)] sm:max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain"
+            >
+              <div className="space-y-1">
+                {/* Home */}
+                <Link
+                  href="/"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${activeId === 'home'
                     ? 'bg-blue-50/80 text-[#1D4ED8]'
                     : 'hover:bg-slate-50 text-slate-800'
-                }`}
-              >
-                <div
-                  className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${
-                    activeId === 'home'
+                    }`}
+                >
+                  <div
+                    className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${activeId === 'home'
                       ? 'bg-[#1D4ED8] text-white'
                       : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  <MaterialIcon name="home" className="w-4 h-4" />
-                </div>
-                <span className="text-[13px] sm:text-sm font-semibold">Home</span>
-                {activeId === 'home' && (
-                  <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1D4ED8] text-white">
-                    Current
-                  </span>
-                )}
-              </Link>
-
-              {/* Centers Accordion Dropdown */}
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  aria-expanded={isMobileCentersOpen}
-                  onClick={() => setIsMobileCentersOpen((prev) => !prev)}
-                  className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                    activeId === 'centers'
-                      ? 'bg-blue-50/80 text-[#1D4ED8]'
-                      : 'hover:bg-slate-50 text-slate-800'
-                  }`}
-                >
-                  <div
-                    className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${
-                      activeId === 'centers'
-                        ? 'bg-[#1D4ED8] text-white'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
+                      }`}
                   >
-                    <MaterialIcon name="domain" className="w-4 h-4" />
+                    <MaterialIcon name="home" className="w-4 h-4" />
                   </div>
-                  <span className="text-[13px] sm:text-sm font-semibold">Centers</span>
-                  <MaterialIcon
-                    name="expand_more"
-                    className={`ml-auto w-4 h-4 transition-transform ${
-                      isMobileCentersOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-
-                {isMobileCentersOpen && (
-                  <div className="pl-6 space-y-1">
-                    {CENTER_DROPDOWN_ITEMS.map((child) => {
-                      const isChildActive = activeCenterChild === child.id;
-                      return (
-                        <Link
-                          key={child.id}
-                          href={child.href}
-                          onClick={() => setIsMobileMenuOpen(false)}
-                          className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                            isChildActive
-                              ? 'bg-blue-50/80 text-[#1D4ED8]'
-                              : 'hover:bg-slate-50 text-slate-700'
-                          }`}
-                        >
-                          <div
-                            className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${
-                              isChildActive
-                                ? 'bg-[#1D4ED8] text-white'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            <MaterialIcon name={child.icon} className="w-3.5 h-3.5" />
-                          </div>
-                          <span className="text-[13px] font-semibold">{child.label}</span>
-                          {isChildActive && (
-                            <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1D4ED8] text-white">
-                              Current
-                            </span>
-                          )}
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Practitioners Accordion Dropdown */}
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  aria-expanded={isMobilePractitionersOpen}
-                  onClick={() => setIsMobilePractitionersOpen((prev) => !prev)}
-                  className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                    activeId === 'assessor'
-                      ? 'bg-blue-50/80 text-[#1D4ED8]'
-                      : 'hover:bg-slate-50 text-slate-800'
-                  }`}
-                >
-                  <div
-                    className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${
-                      activeId === 'assessor'
-                        ? 'bg-[#1D4ED8] text-white'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    <MaterialIcon name="badge" className="w-4 h-4" />
-                  </div>
-                  <span className="text-[13px] sm:text-sm font-semibold">
-                    Practitioners
-                  </span>
-                  <MaterialIcon
-                    name="expand_more"
-                    className={`ml-auto w-4 h-4 transition-transform ${
-                      isMobilePractitionersOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-
-                {isMobilePractitionersOpen && (
-                  <div className="pl-6 space-y-1">
-                    {PRACTITIONER_DROPDOWN_ITEMS.map((child) => {
-                      const isChildActive =
-                        activeId === 'assessor' && activePractitionerRole === child.id;
-                      return (
-                        <Link
-                          key={child.id}
-                          href={child.href}
-                          onClick={() => {
-                            setIsMobileMenuOpen(false);
-                            setActivePractitionerRole(child.id);
-                          }}
-                          className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-                            isChildActive
-                              ? 'bg-blue-50/80 text-[#1D4ED8]'
-                              : 'hover:bg-slate-50 text-slate-700'
-                          }`}
-                        >
-                          <div
-                            className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${
-                              isChildActive
-                                ? 'bg-[#1D4ED8] text-white'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            <MaterialIcon name={child.icon} className="w-3.5 h-3.5" />
-                          </div>
-                          <span className="text-[13px] font-semibold">{child.label}</span>
-                          {isChildActive && (
-                            <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1D4ED8] text-white">
-                              Current
-                            </span>
-                          )}
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Login positioned below navigation items with prominent blue background */}
-              <div className="pt-2 border-t border-slate-100 mt-2">
-                <Link
-                  href="/login"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] active:bg-[#1E3A8A] text-white text-[13px] sm:text-sm font-semibold transition-colors shadow-xs"
-                >
-                  <MaterialIcon name="login" className="w-4 h-4 text-white" />
-                  <span>Login</span>
+                  <span className="text-[13px] sm:text-sm font-semibold">Home</span>
+                  {activeId === 'home' && (
+                    <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1D4ED8] text-white">
+                      Current
+                    </span>
+                  )}
                 </Link>
+
+                {/* Centers Accordion Dropdown */}
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    aria-expanded={isMobileCentersOpen}
+                    onClick={() => setIsMobileCentersOpen((prev) => !prev)}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${activeId === 'centers'
+                      ? 'bg-blue-50/80 text-[#1D4ED8]'
+                      : 'hover:bg-slate-50 text-slate-800'
+                      }`}
+                  >
+                    <div
+                      className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${activeId === 'centers'
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'bg-slate-100 text-slate-600'
+                        }`}
+                    >
+                      <MaterialIcon name="domain" className="w-4 h-4" />
+                    </div>
+                    <span className="text-[13px] sm:text-sm font-semibold">Centers</span>
+                    <MaterialIcon
+                      name="expand_more"
+                      className={`ml-auto w-4 h-4 transition-transform ${isMobileCentersOpen ? 'rotate-180' : ''
+                        }`}
+                    />
+                  </button>
+
+                  {isMobileCentersOpen && (
+                    <div className="pl-6 space-y-1">
+                      {CENTER_DROPDOWN_ITEMS.map((child) => {
+                        const isChildActive = activeCenterChild === child.id;
+                        return (
+                          <Link
+                            key={child.id}
+                            href={child.href}
+                            onClick={() => setIsMobileMenuOpen(false)}
+                            className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${isChildActive
+                              ? 'bg-blue-50/80 text-[#1D4ED8]'
+                              : 'hover:bg-slate-50 text-slate-700'
+                              }`}
+                          >
+                            <div
+                              className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${isChildActive
+                                ? 'bg-[#1D4ED8] text-white'
+                                : 'bg-slate-100 text-slate-600'
+                                }`}
+                            >
+                              <MaterialIcon name={child.icon} className="w-3.5 h-3.5" />
+                            </div>
+                            <span className="text-[13px] font-semibold">{child.label}</span>
+                            {isChildActive && (
+                              <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1D4ED8] text-white">
+                                Current
+                              </span>
+                            )}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Practitioners Accordion Dropdown */}
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    aria-expanded={isMobilePractitionersOpen}
+                    onClick={() => setIsMobilePractitionersOpen((prev) => !prev)}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${activeId === 'assessor'
+                      ? 'bg-blue-50/80 text-[#1D4ED8]'
+                      : 'hover:bg-slate-50 text-slate-800'
+                      }`}
+                  >
+                    <div
+                      className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${activeId === 'assessor'
+                        ? 'bg-[#1D4ED8] text-white'
+                        : 'bg-slate-100 text-slate-600'
+                        }`}
+                    >
+                      <MaterialIcon name="badge" className="w-4 h-4" />
+                    </div>
+                    <span className="text-[13px] sm:text-sm font-semibold">
+                      Practitioners
+                    </span>
+                    <MaterialIcon
+                      name="expand_more"
+                      className={`ml-auto w-4 h-4 transition-transform ${isMobilePractitionersOpen ? 'rotate-180' : ''
+                        }`}
+                    />
+                  </button>
+
+                  {isMobilePractitionersOpen && (
+                    <div className="pl-6 space-y-1">
+                      {PRACTITIONER_DROPDOWN_ITEMS.map((child) => {
+                        const isChildActive =
+                          activeId === 'assessor' && activePractitionerRole === child.id;
+                        return (
+                          <Link
+                            key={child.id}
+                            href={child.href}
+                            onClick={() => {
+                              setIsMobileMenuOpen(false);
+                              setActivePractitionerRole(child.id);
+                            }}
+                            className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${isChildActive
+                              ? 'bg-blue-50/80 text-[#1D4ED8]'
+                              : 'hover:bg-slate-50 text-slate-700'
+                              }`}
+                          >
+                            <div
+                              className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${isChildActive
+                                ? 'bg-[#1D4ED8] text-white'
+                                : 'bg-slate-100 text-slate-600'
+                                }`}
+                            >
+                              <MaterialIcon name={child.icon} className="w-3.5 h-3.5" />
+                            </div>
+                            <span className="text-[13px] font-semibold">{child.label}</span>
+                            {isChildActive && (
+                              <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1D4ED8] text-white">
+                                Current
+                              </span>
+                            )}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Login positioned below navigation items with prominent blue background */}
+                <div className="pt-2 border-t border-slate-100 mt-2">
+                  <Link
+                    href="/login"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] active:bg-[#1E3A8A] text-white text-[13px] sm:text-sm font-semibold transition-colors shadow-xs"
+                  >
+                    <MaterialIcon name="login" className="w-4 h-4 text-white" />
+                    <span>Login</span>
+                  </Link>
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import CookieNoticeBanner from '@/components/CookieNoticeBanner';
 import QueryProvider from '@/providers/QueryProvider';
 import FontPreloader from '@/components/FontPreloader';
 
@@ -65,6 +66,7 @@ export default function RootLayout({
           <Navbar />
           <main className="flex-1 w-full">{children}</main>
           <Footer />
+          <CookieNoticeBanner />
         </QueryProvider>
       </body>
     </html>

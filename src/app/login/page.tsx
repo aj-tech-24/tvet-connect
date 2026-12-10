@@ -283,6 +283,22 @@ export default function LoginPage() {
                 <span>{loading ? 'Signing in...' : 'Sign in'}</span>
               </button>
             </form>
+
+            <p className="mt-5 pt-4 border-t border-slate-100 text-[11px] text-slate-500 text-center leading-relaxed">
+              Signing in sets a strictly necessary session cookie for admin security. View our{' '}
+              <Link href="/privacy" className="text-[#1D4ED8] hover:underline font-medium">
+                Privacy Policy
+              </Link>
+              ,{' '}
+              <Link href="/cookies" className="text-[#1D4ED8] hover:underline font-medium">
+                Cookie Policy
+              </Link>
+              , and{' '}
+              <Link href="/terms" className="text-[#1D4ED8] hover:underline font-medium">
+                Terms
+              </Link>
+              .
+            </p>
           </div>
 
           <div
