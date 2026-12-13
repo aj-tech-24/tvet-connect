@@ -23,6 +23,7 @@ import {
   parseSearchQueryTokens,
   resolveAddressCoordinates,
   useDirectoryDataset,
+  type DirectoryInitialDataset,
 } from '@/lib/directory-data';
 
 export type { UnifiedDirectoryItem };
@@ -421,9 +422,10 @@ const FilterControlsPanel = memo(function FilterControlsPanel({
 
 export interface DirectoryViewProps {
   mode?: 'search' | 'assessment' | 'training' | 'assessor' | 'cbtvet';
+  initialData?: DirectoryInitialDataset;
 }
 
-export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
+export default function DirectoryView({ mode = 'search', initialData }: DirectoryViewProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -449,7 +451,7 @@ export default function DirectoryView({ mode = 'search' }: DirectoryViewProps) {
     cbtvetCenterItems,
     allItems,
     isLoading,
-  } = useDirectoryDataset(mode === 'search' ? 'all' : mode);
+  } = useDirectoryDataset(mode === 'search' ? 'all' : mode, initialData);
 
   const [selectedCategory, setSelectedCategory] = useState<DirectoryTab>(() =>
     mode !== 'search'

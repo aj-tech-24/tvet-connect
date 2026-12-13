@@ -1289,7 +1289,18 @@ export function getRouteForCategory(
   return '/assessors-trainers';
 }
 
-export function useDirectoryDataset(scope: DatasetScope = 'all') {
+export interface DirectoryInitialDataset {
+  centers?: PublicAssessmentCenter[];
+  programs?: PublicTrainingProgram[];
+  practitioners?: PublicPractitioner[];
+  cbtvet?: PublicCbtvetCenter[];
+  stats?: any;
+}
+
+export function useDirectoryDataset(
+  scope: DatasetScope = 'all',
+  initialData?: DirectoryInitialDataset
+) {
   const needCenters = scope === 'all' || scope === 'assessment';
   const needPrograms = scope === 'all' || scope === 'training';
   const needPractitioners = scope === 'all' || scope === 'assessor';
@@ -1298,82 +1309,42 @@ export function useDirectoryDataset(scope: DatasetScope = 'all') {
 
   const centersQuery = useQuery<PublicAssessmentCenter[]>({
     queryKey: ['pub-assessment-centers-all'],
-    queryFn: async () => {
-      try {
-        const res = await fetch('/api/assessment-centers');
-        const json = await res.json();
-        return json.success && Array.isArray(json.data) ? json.data : [];
-      } catch {
-        return [];
-      }
-    },
-    enabled: needCenters,
-    staleTime: 10 * 60 * 1000,
-    refetchOnWindowFocus: false,
+    queryFn: async () => initialData?.centers ?? [],
+    initialData: initialData?.centers,
+    enabled: false,
+    staleTime: Infinity,
   });
 
   const programsQuery = useQuery<PublicTrainingProgram[]>({
     queryKey: ['pub-training-programs-v4'],
-    queryFn: async () => {
-      try {
-        const res = await fetch('/api/training-programs');
-        const json = await res.json();
-        return json.success && Array.isArray(json.data) ? json.data : [];
-      } catch {
-        return [];
-      }
-    },
-    enabled: needPrograms,
-    staleTime: 10 * 60 * 1000,
-    refetchOnWindowFocus: false,
+    queryFn: async () => initialData?.programs ?? [],
+    initialData: initialData?.programs,
+    enabled: false,
+    staleTime: Infinity,
   });
 
   const practitionersQuery = useQuery<PublicPractitioner[]>({
     queryKey: ['pub-practitioners-all'],
-    queryFn: async () => {
-      try {
-        const res = await fetch('/api/practitioners');
-        const json = await res.json();
-        return json.success && Array.isArray(json.data) ? json.data : [];
-      } catch {
-        return [];
-      }
-    },
-    enabled: needPractitioners,
-    staleTime: 10 * 60 * 1000,
-    refetchOnWindowFocus: false,
+    queryFn: async () => initialData?.practitioners ?? [],
+    initialData: initialData?.practitioners,
+    enabled: false,
+    staleTime: Infinity,
   });
 
   const statsQuery = useQuery<any>({
     queryKey: ['pub-directory-stats'],
-    queryFn: async () => {
-      try {
-        const res = await fetch('/api/stats');
-        const json = await res.json();
-        return json.success ? json.data : null;
-      } catch {
-        return null;
-      }
-    },
-    enabled: needStats,
-    staleTime: 10 * 60 * 1000,
-    refetchOnWindowFocus: false,
+    queryFn: async () => initialData?.stats ?? null,
+    initialData: initialData?.stats,
+    enabled: false,
+    staleTime: Infinity,
   });
 
   const cbtvetQuery = useQuery<PublicCbtvetCenter[]>({
     queryKey: ['pub-cbtvet-centers'],
-    queryFn: async () => {
-      try {
-        const res = await fetch('/api/cbtvet-centers');
-        const json = await res.json();
-        return json.success && Array.isArray(json.data) ? json.data : [];
-      } catch {
-        return [];
-      }
-    },
-    enabled: needCbtvet,
-    staleTime: 10 * 60 * 1000,
-    refetchOnWindowFocus: false,
+    queryFn: async () => initialData?.cbtvet ?? [],
+    initialData: initialData?.cbtvet,
+    enabled: false,
+    staleTime: Infinity,
   });
 
   const dbCenters = centersQuery.data ?? [];

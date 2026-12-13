@@ -93,7 +93,11 @@ const renderActiveDonutShape = (props: any) => {
   );
 };
 
-export default function HomeBeneficiariesCharts() {
+export default function HomeBeneficiariesCharts({
+  initialData = null,
+}: {
+  initialData?: BeneficiariesDatasetResponse | null;
+}) {
   const prefersReducedMotion = useReducedMotion();
   const [selectedMunicipality, setSelectedMunicipality] = useState<string>('all');
   const [donutMode, setDonutMode] = useState<DonutMode>('municipality');
@@ -101,18 +105,12 @@ export default function HomeBeneficiariesCharts() {
   const [showAllInLgu, setShowAllInLgu] = useState<boolean>(false);
   const [showZeroOnly, setShowZeroOnly] = useState<boolean>(false);
 
-  const { data: dataset, isLoading, isError } = useQuery<BeneficiariesDatasetResponse>({
+  const { data: dataset, isLoading, isError } = useQuery<BeneficiariesDatasetResponse | null>({
     queryKey: ['pub-beneficiaries'],
-    queryFn: async () => {
-      const res = await fetch('/api/beneficiaries');
-      const json = await res.json();
-      if (!json.success) {
-        throw new Error(json.error || 'Failed to load beneficiaries analytics');
-      }
-      return json.data as BeneficiariesDatasetResponse;
-    },
-    staleTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: false,
+    queryFn: async () => initialData,
+    initialData,
+    enabled: false,
+    staleTime: Infinity,
   });
 
   const municipalityBars = useMemo(() => {

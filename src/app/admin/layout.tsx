@@ -100,8 +100,8 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     setSyncStatus('syncing');
     try {
       await Promise.all([
-        fetch('/api/stats?fresh=true'),
-        fetch('/api/beneficiaries?fresh=true'),
+        fetch('/api/admin/stats?fresh=true'),
+        fetch('/api/admin/beneficiaries?fresh=true'),
         fetch('/api/admin/expiry-alerts?fresh=true'),
       ]);
       await Promise.all([

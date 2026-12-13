@@ -21,15 +21,69 @@ function applySecurityHeaders(
     response.headers.set('X-Content-Type-Options', 'nosniff');
     response.headers.set('X-Frame-Options', 'DENY');
     response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (response.headers.get('content-type')?.includes('application/json')) {
+      response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    }
   } catch (err) {
     console.error('[TVET Edge Middleware] Failed to apply security headers:', err);
   }
   return response;
 }
 
+function isBlockedDirectApiNavigation(request: NextRequest, pathname: string): boolean {
+  if (!pathname.startsWith('/api/')) return false;
+
+  const secFetchSite = request.headers.get('sec-fetch-site')?.toLowerCase();
+  const secFetchMode = request.headers.get('sec-fetch-mode')?.toLowerCase();
+  const secFetchDest = request.headers.get('sec-fetch-dest')?.toLowerCase();
+  const accept = request.headers.get('accept')?.toLowerCase() ?? '';
+
+  // Block cross-site browser requests to API endpoints
+  if (secFetchSite === 'cross-site') {
+    return true;
+  }
+
+  // Allow authenticated admin evidence file previews opened from same-origin admin UI
+  const isSameOriginEvidenceView =
+    pathname.startsWith('/api/admin/evidence/') && secFetchSite === 'same-origin';
+
+  if (isSameOriginEvidenceView) {
+    return false;
+  }
+
+  // Block direct browser URL-bar navigation (Sec-Fetch-Mode: navigate / Sec-Fetch-Dest: document)
+  if (secFetchMode === 'navigate' || secFetchDest === 'document') {
+    return true;
+  }
+
+  // Fallback for clients without Sec-Fetch-* headers requesting an HTML page
+  if (
+    !secFetchMode &&
+    request.method === 'GET' &&
+    accept.startsWith('text/html')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 export async function middleware(request: NextRequest) {
   try {
     const { pathname, searchParams } = request.nextUrl;
+
+    // 0. Block direct browser URL-bar navigation & cross-site requests to /api/*
+    if (isBlockedDirectApiNavigation(request, pathname)) {
+      return applySecurityHeaders(
+        NextResponse.json(
+          {
+            success: false,
+            error: 'Direct browser access to API endpoints is not permitted.',
+          },
+          { status: 403 }
+        )
+      );
+    }
 
     // 1. Universal Rate Limiting across API, auth, admin, and directory routes
     const tier = resolveMiddlewareRateLimitTier(pathname, request.method);

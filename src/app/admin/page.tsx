@@ -30,7 +30,7 @@ export default function AdminOverviewPage() {
   const { data: statsData } = useQuery({
     queryKey: ['admin-stats'],
     queryFn: async () => {
-      const res = await fetch('/api/stats');
+      const res = await fetch('/api/admin/stats');
       const json = await res.json();
       return json.success ? json.data : null;
     },
@@ -63,7 +63,7 @@ export default function AdminOverviewPage() {
     setSyncStatus('syncing');
     try {
       await Promise.all([
-        fetch('/api/stats?fresh=true'),
+        fetch('/api/admin/stats?fresh=true'),
         fetch('/api/admin/expiry-alerts?fresh=true'),
       ]);
       await Promise.all([

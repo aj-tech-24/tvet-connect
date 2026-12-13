@@ -8,7 +8,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import MaterialIcon, { MaterialIconName } from '@/components/MaterialIcon';
 import { MOTION_EASE } from '@/components/common/MotionPrimitives';
 
-type NavId = 'home' | 'centers' | 'assessor';
+type NavId = 'home' | 'centers' | 'assessor' | 'industry-tvet-board';
 
 interface NavDropdownChild {
   id: 'assessment' | 'training' | 'cbtvet';
@@ -83,6 +83,7 @@ function resolveActiveNavId(pathname: string): NavId | null {
     return 'centers';
   }
   if (pathname.startsWith('/assessors-trainers')) return 'assessor';
+  if (pathname.startsWith('/industry-tvet-board')) return 'industry-tvet-board';
   return null;
 }
 
@@ -384,6 +385,29 @@ export default function Navbar() {
               </AnimatePresence>
             </div>
 
+            {/* Industry TVET Board */}
+            <Link
+              href="/industry-tvet-board"
+              aria-current={activeId === 'industry-tvet-board' ? 'page' : undefined}
+              className={`relative inline-flex items-center gap-1.5 h-full px-3 text-sm whitespace-nowrap transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-inset ${activeId === 'industry-tvet-board'
+                ? 'font-semibold text-[#1D4ED8]'
+                : 'font-medium text-slate-600 hover:text-slate-900'
+                }`}
+            >
+              <MaterialIcon
+                name="handshake"
+                className={`w-[18px] h-[18px] shrink-0 transition-colors ${activeId === 'industry-tvet-board' ? 'text-[#1D4ED8]' : 'text-slate-400'
+                  }`}
+              />
+              <span>Industry TVET Board</span>
+              {activeId === 'industry-tvet-board' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-2.5 bottom-0 h-0.5 bg-[#1D4ED8] rounded-t"
+                />
+              )}
+            </Link>
+
           </nav>
 
           {/* Right: Actions (Desktop Login + Mobile Menu Toggle) */}
@@ -587,6 +611,33 @@ export default function Navbar() {
                     </div>
                   )}
                 </div>
+
+                {/* Industry TVET Board */}
+                <Link
+                  href="/industry-tvet-board"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${activeId === 'industry-tvet-board'
+                    ? 'bg-blue-50/80 text-[#1D4ED8]'
+                    : 'hover:bg-slate-50 text-slate-800'
+                    }`}
+                >
+                  <div
+                    className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${activeId === 'industry-tvet-board'
+                      ? 'bg-[#1D4ED8] text-white'
+                      : 'bg-slate-100 text-slate-600'
+                      }`}
+                  >
+                    <MaterialIcon name="handshake" className="w-4 h-4" />
+                  </div>
+                  <span className="text-[13px] sm:text-sm font-semibold">
+                    Industry TVET Board
+                  </span>
+                  {activeId === 'industry-tvet-board' && (
+                    <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1D4ED8] text-white">
+                      Current
+                    </span>
+                  )}
+                </Link>
 
                 {/* Login positioned below navigation items with prominent blue background */}
                 <div className="pt-2 border-t border-slate-100 mt-2">
