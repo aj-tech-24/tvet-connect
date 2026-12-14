@@ -40,8 +40,9 @@ async function migrate() {
       );
       CREATE INDEX IF NOT EXISTS idx_egace_status_counts_status
         ON egace_beneficiary_status_counts (training_status);
+      DELETE FROM barangay_beneficiaries WHERE source_no IS NULL;
     `);
-    console.log('Migration complete: egace_beneficiary_status_counts table ready.');
+    console.log('Migration complete: egace_beneficiary_status_counts ready and uncleaned duplicates removed.');
   } finally {
     await pool.end();
   }

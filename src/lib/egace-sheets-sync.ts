@@ -37,17 +37,201 @@ export function getEgaceSheetsConfig() {
 function normalizeBarangayKey(raw: string): string {
   return String(raw || '')
     .toLowerCase()
-    .replace(/\b(brgy|barangay)\.?\s+/g, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b(brgy|barangay|baranggay|brg)\.?\s+/g, '')
+    .replace(/\(pob\.?\)/g, ' ')
+    .replace(/\bpoblacion\b/g, 'pob')
+    .replace(/\bdavao del sur\b/g, ' ')
+    .replace(/\b(district|dist)\b\.?/g, ' ')
+    .replace(/\bsto\.?\b/g, 'santo')
+    .replace(/\bsta\.?\b/g, 'santa')
+    .replace(/\bst\.?\b/g, 'saint')
+    .replace(/\buno\b/g, '1')
+    .replace(/\bdos\b/g, '2')
+    .replace(/\btres\b/g, '3')
+    .replace(/\biv\b/g, '4')
+    .replace(/\biii\b/g, '3')
+    .replace(/\bii\b/g, '2')
+    .replace(/\bi\b/g, '1')
     .replace(/[^a-z0-9]/g, '');
 }
 
-function formatBarangayFallback(raw: string): string {
-  const cleaned = String(raw || '').trim().replace(/\s+/g, ' ');
-  if (!cleaned) return 'Unspecified';
-  return cleaned
-    .split(' ')
-    .map((w) => (w.length <= 3 && /^[IVXLCDM]+$/i.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
-    .join(' ');
+const MUNICIPALITY_BARANGAY_ALIASES: Record<string, Record<string, string>> = {
+  Bansalan: {
+    pob1: 'Poblacion',
+    pobuno: 'Poblacion',
+    '1': 'Poblacion',
+    bansalan: 'Poblacion',
+    pobdios: 'Poblacion Dos',
+    poblcaion2: 'Poblacion Dos',
+    pobloacion2: 'Poblacion Dos',
+    centromabuhay: 'Mabuhay',
+    managabansalan: 'Managa',
+    emanbansalan: 'Eman',
+    km82marber: 'Marber',
+  },
+  'Digos City': {
+    pob: 'Zone 1',
+    pob2: 'Zone 2',
+    pobzone3: 'Zone 3',
+    brgyzone2: 'Zone 2',
+    digos: 'Zone 1',
+    digoscity: 'Zone 1',
+    lowerkiagot: 'Kiagot',
+    storosarioruparan: 'Ruparan',
+    odacasanmiguel: 'San Miguel',
+    tiendaaplaya: 'Aplaya',
+    '7aaplaya': 'Aplaya',
+    purok10aplaya: 'Aplaya',
+    tuborgoma: 'Goma',
+    sinayawan: 'Sinawilan',
+    sanagustine: 'San Agustin',
+    newcatipunan: 'Kapatagan',
+  },
+  Hagonoy: {
+    pobalcion: 'Poblacion',
+    hagonoy: 'Poblacion',
+    aplaya: 'Guihing Aplaya',
+    aplayacamucaan: 'Guihing Aplaya',
+    crossing: 'Hagonoy Crossing',
+    crossinghagonoy: 'Hagonoy Crossing',
+    tologanhagonoy: 'Tologan',
+    mahayaha: 'Mahayahay',
+  },
+  Kiblawan: {
+    stoninocentervillage: 'Santo Niño',
+    santoninocentervillage: 'Santo Niño',
+    newsibunga: 'New Sibonga',
+  },
+  Magsaysay: {
+    pobalcion: 'Poblacion',
+    pobmagsaysay: 'Poblacion',
+    kanapolo: 'Kanapulo',
+    kanapo10: 'Kanapulo',
+    upperbarayong: 'Barayong',
+    bala: 'Upper Bala',
+    sanisedro: 'San Isidro',
+  },
+  Malalag: {
+    malalag: 'Poblacion',
+    babay: 'Baybay',
+    baclayon: 'New Baclayon',
+    newbacayon: 'New Baclayon',
+    tagunsule: 'Tagansule',
+    bagumbayanmalalag: 'Bagumbayan',
+  },
+  Matanao: {
+    cabasagan: 'Kabasagan',
+    savoy: 'Saboy',
+    colonsabac: 'Colonsabak',
+    tamlagon: 'Tamlangon',
+    kapoc: 'Kapok',
+    newmurtia: 'New Murcia',
+    newmurciamatanao: 'New Murcia',
+  },
+  Padada: {
+    nco: 'N C Ordaneza District',
+    ncordaneza: 'N C Ordaneza District',
+    ncoordaneza: 'N C Ordaneza District',
+    donsergioosmena: 'Don Sergio Osmeña, Sr.',
+    dso: 'Don Sergio Osmeña, Sr.',
+    sopaligue: 'Southern Paligue',
+    sothernpaligue: 'Southern Paligue',
+    sourtherpaligue: 'Southern Paligue',
+    northpaligue: 'Northern Paligue',
+    northernpaligui: 'Northern Paligue',
+    paligue: 'Southern Paligue',
+    katipunan: 'Lower Katipunan',
+    upperlimonso: 'Upper Limonzo',
+    haradabutal: 'Harada Butai',
+    piapr: 'Piape',
+    tulogon: 'Tulogan',
+    tologan: 'Tulogan',
+    almendars: 'Almendras',
+    pob: 'Almendras',
+  },
+  'Sta. Cruz': {
+    santacruz: 'Zone I',
+    melilla: 'Melilia',
+  },
+  Sulop: {
+    sulop: 'Poblacion',
+    pob: 'Poblacion',
+    pobl: 'Poblacion',
+    palilisulop: 'Palili',
+    upperkatipunan: 'Katipunan',
+  },
+};
+
+function editDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > 2) return 99;
+  const dp = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+
+function resolveCanonicalBarangay(
+  municipality: string,
+  brgyRaw: string,
+  canonicalList: { name: string; key: string }[],
+  canonicalKeyMap: Map<string, string>
+): string | null {
+  const key = normalizeBarangayKey(brgyRaw);
+  if (!key) return null;
+
+  // 1. Direct normalized key match
+  const direct = canonicalKeyMap.get(key);
+  if (direct) return direct;
+
+  // 2. Explicit municipality alias match
+  const muniAliases = MUNICIPALITY_BARANGAY_ALIASES[municipality];
+  if (muniAliases && muniAliases[key]) {
+    return muniAliases[key];
+  }
+
+  // 3. Whole-word containment or small typo (edit distance <= 2) within this municipality
+  const rawLower = brgyRaw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  for (const item of canonicalList) {
+    const itemClean = item.name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .trim();
+    if (itemClean.length >= 4 && new RegExp(`\\b${itemClean.replace(/\s+/g, '\\s+')}\\b`).test(rawLower)) {
+      return item.name;
+    }
+  }
+
+  if (key.length >= 5) {
+    let bestMatch: string | null = null;
+    let bestDist = 3;
+    for (const item of canonicalList) {
+      const d = editDistance(key, item.key);
+      if (d < bestDist) {
+        bestDist = d;
+        bestMatch = item.name;
+      }
+    }
+    if (bestMatch) return bestMatch;
+  }
+
+  return null;
 }
 
 export function normalizeTrainingStatus(raw: string): string {
@@ -109,19 +293,22 @@ export async function commitEgaceSheetSync(actor = 'egace-live-sync'): Promise<{
       municipality: string;
       congressional_district: string;
       barangay: string;
-    }>(`SELECT municipality, congressional_district, barangay FROM barangay_beneficiaries`),
+    }>(`SELECT municipality, congressional_district, barangay FROM barangay_beneficiaries WHERE source_no IS NOT NULL`),
   ]);
 
-  // Build canonical barangay lookup map per municipality
+  // Build canonical barangay lookup map & list per municipality
   const canonicalBrgyMap = new Map<string, Map<string, string>>();
+  const canonicalBrgyListMap = new Map<string, { name: string; key: string }[]>();
   for (const row of existingBarangays) {
     const muni = canonicalizeDavSurMunicipality(row.municipality);
     if (!canonicalBrgyMap.has(muni)) {
       canonicalBrgyMap.set(muni, new Map<string, string>());
+      canonicalBrgyListMap.set(muni, []);
     }
     const key = normalizeBarangayKey(row.barangay);
     if (key) {
       canonicalBrgyMap.get(muni)!.set(key, row.barangay);
+      canonicalBrgyListMap.get(muni)!.push({ name: row.barangay, key });
     }
   }
 
@@ -168,9 +355,13 @@ export async function commitEgaceSheetSync(actor = 'egace-live-sync'): Promise<{
     }
 
     const district = resolveDistrictForMunicipality(municipality);
-    const brgyKey = normalizeBarangayKey(brgyRaw);
-    const matchedCanonicalBrgy = canonicalBrgyMap.get(municipality)?.get(brgyKey);
-    const barangay = matchedCanonicalBrgy || formatBarangayFallback(brgyRaw);
+    const resolvedBrgy = resolveCanonicalBarangay(
+      municipality,
+      brgyRaw,
+      canonicalBrgyListMap.get(municipality) || [],
+      canonicalBrgyMap.get(municipality) || new Map()
+    );
+    const barangay = resolvedBrgy || 'Other / Unspecified';
     const training_status = normalizeTrainingStatus(statusRaw);
 
     matchedDavSurRows += 1;
@@ -274,18 +465,6 @@ export async function commitEgaceSheetSync(actor = 'egace-live-sync'): Promise<{
       barangay: row.barangay,
       count: completedByBrgyKey.get(key) || 0,
     });
-  }
-
-  for (const [key, cnt] of completedByBrgyKey.entries()) {
-    if (!completedRowsMap.has(key)) {
-      const [muni, brgy] = key.split('::');
-      completedRowsMap.set(key, {
-        municipality: muni,
-        district: resolveDistrictForMunicipality(muni),
-        barangay: brgy,
-        count: cnt,
-      });
-    }
   }
 
   const completedRows = Array.from(completedRowsMap.values());
