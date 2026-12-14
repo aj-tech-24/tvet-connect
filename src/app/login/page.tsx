@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
+import { createClient, setRememberMeCookie } from '@/lib/supabase/client';
 import MaterialIcon from '@/components/MaterialIcon';
 import { toast } from 'sonner';
 import BlueprintBackground from '@/components/BlueprintBackground';
@@ -39,15 +39,20 @@ export default function LoginPage() {
 
       const savedEmail = localStorage.getItem('tvet_curator_email');
       if (savedEmail) {
-        if (/\.gov\.ph$/i.test(savedEmail.trim())) {
-          localStorage.removeItem('tvet_curator_email');
-        } else {
-          setEmail(savedEmail);
-          setRememberMe(true);
-        }
+        setEmail(savedEmail);
+        setRememberMe(true);
       }
+
+      // If user already has an active remembered session (e.g., via soft <Link href="/login">),
+      // redirect straight into the admin workspace.
+      const supabase = createClient();
+      supabase.auth.getSession().then(({ data }) => {
+        if (data.session) {
+          router.replace(safeReturn);
+        }
+      }).catch(() => {});
     }
-  }, []);
+  }, [router]);
 
   const handleForgotPassword = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -75,13 +80,14 @@ export default function LoginPage() {
     setErrorMessage('');
 
     try {
+      setRememberMeCookie(rememberMe);
       if (rememberMe) {
         localStorage.setItem('tvet_curator_email', cleanEmail);
       } else {
         localStorage.removeItem('tvet_curator_email');
       }
 
-      const supabase = createClient();
+      const supabase = createClient(rememberMe);
       const { data, error } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,

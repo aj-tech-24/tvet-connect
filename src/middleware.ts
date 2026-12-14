@@ -31,7 +31,7 @@ function applySecurityHeaders(
 }
 
 function isBlockedDirectApiNavigation(request: NextRequest, pathname: string): boolean {
-  if (!pathname.startsWith('/api/')) return false;
+  if (pathname !== '/api' && !pathname.startsWith('/api/')) return false;
 
   const secFetchSite = request.headers.get('sec-fetch-site')?.toLowerCase();
   const secFetchMode = request.headers.get('sec-fetch-mode')?.toLowerCase();
@@ -56,11 +56,11 @@ function isBlockedDirectApiNavigation(request: NextRequest, pathname: string): b
     return true;
   }
 
-  // Fallback for clients without Sec-Fetch-* headers requesting an HTML page
+  // Fallback for clients without Sec-Fetch-* headers requesting an HTML document
   if (
     !secFetchMode &&
     request.method === 'GET' &&
-    accept.startsWith('text/html')
+    accept.includes('text/html')
   ) {
     return true;
   }

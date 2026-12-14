@@ -16,6 +16,14 @@ import {
   invalidateBeneficiariesCache,
 } from '@/lib/beneficiaries-cache';
 import {
+  getCachedSchedulesWithSWR,
+  setCachedSchedules,
+  invalidateSchedulesCache,
+} from '@/lib/schedules-cache';
+import { ensureCacsSheetLiveSynced } from '@/lib/cacs-sheets-sync';
+import { ensureEgaceSheetLiveSynced } from '@/lib/egace-sheets-sync';
+import { extractMunicipality } from '@/lib/dpa-mask';
+import {
   type BeneficiariesDatasetResponse,
   type BarangayBeneficiaryRow,
   type MunicipalityBeneficiarySummary,
@@ -23,8 +31,12 @@ import {
 } from '@/lib/beneficiaries-utils';
 import type {
   PublicAssessmentCenter,
+  PublicAssessmentSchedule,
   PublicPractitioner,
+  PublicScheduleSummary,
   PublicTrainingProgram,
+  PublicTrainingSchedule,
+  CacsStatus,
 } from '@/lib/types';
 import type {
   DatasetScope,
@@ -450,36 +462,130 @@ export async function getPublicStats(fresh = false): Promise<any> {
 }
 
 export async function getPublicBeneficiaries(
-  fresh = false
+  fresh = false,
+  statusFilter = 'Completed'
 ): Promise<BeneficiariesDatasetResponse | null> {
+  const normalizedStatus = (statusFilter || 'Completed').trim() || 'Completed';
+
   if (fresh) {
     invalidateBeneficiariesCache();
+    await ensureEgaceSheetLiveSynced(true, false);
+  } else {
+    // Wait up to 2s for a cooldown-triggered sync so newly added Google Sheet rows
+    // appear immediately on refresh, while falling back cleanly if Sheets is slow.
+    await Promise.race([
+      ensureEgaceSheetLiveSynced(false, false).catch(() => false),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ]);
   }
 
-  const cached = fresh ? null : getCachedBeneficiariesWithSWR();
+  const cached = fresh ? null : getCachedBeneficiariesWithSWR(normalizedStatus);
   if (cached && cached.status === 'HIT') {
     return cached.data;
   }
 
   try {
-    const rows = await queryDb<{
+    const statusListRows = await queryDb<{ training_status: string }>(
+      `SELECT DISTINCT training_status
+       FROM egace_beneficiary_status_counts
+       ORDER BY training_status ASC`
+    );
+
+    if (statusListRows.length === 0) {
+      await ensureEgaceSheetLiveSynced(true, false);
+    }
+
+    const refreshedStatuses =
+      statusListRows.length > 0
+        ? statusListRows
+        : await queryDb<{ training_status: string }>(
+            `SELECT DISTINCT training_status
+             FROM egace_beneficiary_status_counts
+             ORDER BY training_status ASC`
+          );
+
+    const availableStatuses = refreshedStatuses
+      .map((r) => r.training_status)
+      .sort((a, b) => {
+        if (a === 'Completed') return -1;
+        if (b === 'Completed') return 1;
+        return a.localeCompare(b);
+      });
+
+    let rows: {
       source_no: number | null;
       municipality: string;
       congressional_district: string;
       barangay: string;
       beneficiaries_trained: number;
       updated_at: string;
-    }>(`
-      SELECT
-        source_no,
-        municipality,
-        congressional_district,
-        barangay,
-        beneficiaries_trained,
-        updated_at
-      FROM barangay_beneficiaries
-      ORDER BY beneficiaries_trained DESC, municipality ASC, barangay ASC
-    `);
+    }[] = [];
+
+    if (refreshedStatuses.length > 0) {
+      if (normalizedStatus.toLowerCase() === 'all') {
+        rows = await queryDb(`
+          WITH agg AS (
+            SELECT
+              municipality,
+              barangay,
+              MAX(congressional_district) AS congressional_district,
+              SUM(beneficiaries_trained)::int AS beneficiaries_trained,
+              MAX(updated_at) AS updated_at
+            FROM egace_beneficiary_status_counts
+            GROUP BY municipality, barangay
+          )
+          SELECT
+            b.source_no,
+            COALESCE(b.municipality, a.municipality) AS municipality,
+            COALESCE(b.congressional_district, a.congressional_district) AS congressional_district,
+            COALESCE(b.barangay, a.barangay) AS barangay,
+            COALESCE(a.beneficiaries_trained, 0)::int AS beneficiaries_trained,
+            COALESCE(a.updated_at, b.updated_at)::text AS updated_at
+          FROM barangay_beneficiaries b
+          FULL OUTER JOIN agg a
+            ON a.municipality = b.municipality AND a.barangay = b.barangay
+          ORDER BY beneficiaries_trained DESC, municipality ASC, barangay ASC
+        `);
+      } else {
+        rows = await queryDb(
+          `WITH filtered AS (
+             SELECT
+               municipality,
+               congressional_district,
+               barangay,
+               beneficiaries_trained,
+               updated_at
+             FROM egace_beneficiary_status_counts
+             WHERE LOWER(training_status) = LOWER($1)
+           )
+           SELECT
+             b.source_no,
+             COALESCE(b.municipality, s.municipality) AS municipality,
+             COALESCE(b.congressional_district, s.congressional_district) AS congressional_district,
+             COALESCE(b.barangay, s.barangay) AS barangay,
+             COALESCE(s.beneficiaries_trained, 0)::int AS beneficiaries_trained,
+             COALESCE(s.updated_at, b.updated_at)::text AS updated_at
+           FROM barangay_beneficiaries b
+           FULL OUTER JOIN filtered s
+             ON s.municipality = b.municipality
+            AND s.barangay = b.barangay
+           ORDER BY beneficiaries_trained DESC, municipality ASC, barangay ASC`,
+          [normalizedStatus]
+        );
+      }
+    } else {
+      rows = await queryDb(`
+        SELECT
+          source_no,
+          municipality,
+          congressional_district,
+          barangay,
+          beneficiaries_trained,
+          updated_at
+        FROM barangay_beneficiaries
+        ORDER BY beneficiaries_trained DESC, municipality ASC, barangay ASC
+      `);
+    }
 
     let totalBeneficiaries = 0;
     let barangaysReached = 0;
@@ -583,6 +689,8 @@ export async function getPublicBeneficiaries(
     const topMuni = byMunicipality[0];
 
     const resultData: BeneficiariesDatasetResponse = {
+      activeStatus: normalizedStatus,
+      availableStatuses: availableStatuses.length > 0 ? availableStatuses : ['Completed'],
       summary: {
         totalBeneficiaries,
         totalBarangays,
@@ -610,7 +718,7 @@ export async function getPublicBeneficiaries(
       barangays,
     };
 
-    setCachedBeneficiaries(resultData);
+    setCachedBeneficiaries(resultData, normalizedStatus);
     return resultData;
   } catch (err) {
     console.error('[public-server-data] getPublicBeneficiaries failed:', err);
@@ -636,4 +744,229 @@ export async function getDirectoryInitialData(
   ]);
 
   return { centers, programs, practitioners, cbtvet, stats };
+}
+
+export { invalidateSchedulesCache };
+
+async function fetchAndCacheAssessmentSchedules(
+  cacheKey: string
+): Promise<PublicAssessmentSchedule[]> {
+  try {
+    const rawRows = await queryDb(`
+      SELECT
+        s.id,
+        COALESCE(s.institution_id::text, 'raw:' || LOWER(REGEXP_REPLACE(COALESCE(s.center_name_raw, ''), '[^a-zA-Z0-9]', '', 'g'))) AS institution_id,
+        COALESCE(i.name, s.center_name_raw, 'Assessment Center') AS assessment_center,
+        COALESCE(i.address, '') AS center_address,
+        i.telephone,
+        i.center_manager,
+        COALESCE(q.title, s.qualification_title_raw, 'Qualification') AS qualification_title,
+        COALESCE(sec.name, 'General') AS sector,
+        COALESCE(p.full_name, NULLIF(s.assessor_name_raw, ''), 'TBA') AS assessor_name,
+        s.assessment_date::text AS assessment_date,
+        s.start_time::text AS start_time,
+        s.end_time::text AS end_time,
+        s.candidate_count,
+        COALESCE(s.occupied_slots, 0)::int AS occupied_slots,
+        GREATEST(0, s.candidate_count - COALESCE(s.occupied_slots, 0))::int AS available_slots,
+        s.status,
+        s.cacs_batch_code,
+        COALESCE(s.cacs_status, 'Open for Application') AS cacs_status,
+        s.modality,
+        s.trep,
+        s.day_name,
+        s.assessed_count,
+        s.competent_count,
+        s.cacs_updated_at::text AS cacs_updated_at,
+        s.venue_notes,
+        s.cancellation_reason
+      FROM assessment_schedules s
+      LEFT JOIN institutions i ON i.id = s.institution_id
+      LEFT JOIN qualifications q ON q.id = s.qualification_id
+      LEFT JOIN sectors sec ON sec.id = q.sector_id
+      LEFT JOIN practitioners p ON p.id = s.practitioner_id
+      WHERE s.is_public = TRUE
+      ORDER BY
+        s.assessment_date ASC,
+        COALESCE(i.name, s.center_name_raw, '') ASC,
+        COALESCE(q.title, s.qualification_title_raw, '') ASC,
+        s.id ASC
+    `);
+
+    const rows: PublicAssessmentSchedule[] = rawRows.map((r: any) => ({
+      id: r.id,
+      institution_id: r.institution_id,
+      assessment_center: r.assessment_center,
+      center_address: r.center_address || '',
+      municipality: extractMunicipality(r.center_address, r.assessment_center),
+      telephone: r.telephone || null,
+      center_manager: r.center_manager || null,
+      qualification_title: r.qualification_title,
+      sector: r.sector || 'General',
+      assessor_name: r.assessor_name,
+      assessment_date: r.assessment_date,
+      start_time: r.start_time,
+      end_time: r.end_time,
+      candidate_count: Number(r.candidate_count || 0),
+      occupied_slots: Number(r.occupied_slots || 0),
+      available_slots: Number(r.available_slots || 0),
+      status: r.status,
+      cacs_batch_code: r.cacs_batch_code || null,
+      cacs_status: (r.cacs_status || 'Open for Application') as CacsStatus,
+      modality: r.modality || null,
+      trep: r.trep || null,
+      day_name: r.day_name || null,
+      assessed_count: r.assessed_count != null ? Number(r.assessed_count) : null,
+      competent_count: r.competent_count != null ? Number(r.competent_count) : null,
+      cacs_updated_at: r.cacs_updated_at || null,
+      venue_notes: r.venue_notes || null,
+      cancellation_reason: r.cancellation_reason || null,
+    }));
+
+    setCachedSchedules(cacheKey, rows);
+    return rows;
+  } catch (err) {
+    console.error('[public-server-data] getPublicAssessmentSchedules failed:', err);
+    return [];
+  }
+}
+
+export async function getPublicAssessmentSchedules(): Promise<PublicAssessmentSchedule[]> {
+  // Trigger Google Sheets sync in the background so public /schedules renders immediately from cache/DB
+  ensureCacsSheetLiveSynced(false, true).catch(() => {});
+  const cacheKey = 'pub_assessment_schedules_v1';
+  const cached = getCachedSchedulesWithSWR<PublicAssessmentSchedule[]>(cacheKey);
+  if (cached) {
+    if (cached.status === 'STALE') {
+      fetchAndCacheAssessmentSchedules(cacheKey).catch(() => {});
+    }
+    return cached.data;
+  }
+  return fetchAndCacheAssessmentSchedules(cacheKey);
+}
+
+async function fetchAndCacheTrainingSchedules(
+  cacheKey: string
+): Promise<PublicTrainingSchedule[]> {
+  try {
+    const rawRows = await queryDb(`
+      SELECT
+        t.id,
+        t.institution_id,
+        i.name AS training_center,
+        i.address AS center_address,
+        i.telephone,
+        COALESCE(tp.course_name, t.course_name, q.title, 'TVET Program') AS qualification_title,
+        COALESCE(sec.name, t.sector, qsec.name, 'General') AS sector,
+        p.full_name AS trainer_name,
+        t.batch_code,
+        t.scholarship_type,
+        t.start_date::text AS start_date,
+        t.end_date::text AS end_date,
+        COALESCE(t.schedule_days, 'Mon-Fri · 8:00 AM - 5:00 PM') AS schedule_days,
+        t.slot_capacity,
+        COALESCE(t.enrolled_count, 0)::int AS enrolled_count,
+        GREATEST(0, t.slot_capacity - COALESCE(t.enrolled_count, 0))::int AS available_slots,
+        t.status,
+        t.enrollment_requirements
+      FROM training_schedules t
+      JOIN institutions i ON i.id = t.institution_id
+      LEFT JOIN training_programs tp ON tp.id = t.training_program_id
+      LEFT JOIN sectors sec ON sec.id = tp.sector_id
+      LEFT JOIN qualifications q ON q.id = t.qualification_id
+      LEFT JOIN sectors qsec ON qsec.id = q.sector_id
+      LEFT JOIN practitioners p ON p.id = t.practitioner_id
+      WHERE t.is_public = TRUE
+        AND t.end_date >= (CURRENT_DATE - INTERVAL '30 days')
+      ORDER BY
+        CASE WHEN t.start_date >= CURRENT_DATE THEN 0 ELSE 1 END ASC,
+        t.start_date ASC
+    `);
+
+    const rows: PublicTrainingSchedule[] = rawRows.map((r: any) => ({
+      id: r.id,
+      institution_id: r.institution_id,
+      training_center: r.training_center,
+      center_address: r.center_address || '',
+      municipality: extractMunicipality(r.center_address, r.training_center),
+      telephone: r.telephone || null,
+      qualification_title: r.qualification_title,
+      sector: r.sector || 'General',
+      trainer_name: r.trainer_name || null,
+      batch_code: r.batch_code || null,
+      scholarship_type: r.scholarship_type || 'Regular',
+      start_date: r.start_date,
+      end_date: r.end_date,
+      schedule_days: r.schedule_days || 'Mon-Fri · 8:00 AM - 5:00 PM',
+      slot_capacity: Number(r.slot_capacity || 0),
+      enrolled_count: Number(r.enrolled_count || 0),
+      available_slots: Number(r.available_slots || 0),
+      status: r.status,
+      enrollment_requirements: r.enrollment_requirements || null,
+    }));
+
+    setCachedSchedules(cacheKey, rows);
+    return rows;
+  } catch (err) {
+    console.error('[public-server-data] getPublicTrainingSchedules failed:', err);
+    return [];
+  }
+}
+
+export async function getPublicTrainingSchedules(): Promise<PublicTrainingSchedule[]> {
+  const cacheKey = 'pub_training_schedules_v1';
+  const cached = getCachedSchedulesWithSWR<PublicTrainingSchedule[]>(cacheKey);
+  if (cached) {
+    if (cached.status === 'STALE') {
+      fetchAndCacheTrainingSchedules(cacheKey).catch(() => {});
+    }
+    return cached.data;
+  }
+  return fetchAndCacheTrainingSchedules(cacheKey);
+}
+
+export async function getPublicSchedulesPayload(): Promise<{
+  assessmentSchedules: PublicAssessmentSchedule[];
+  trainingSchedules: PublicTrainingSchedule[];
+  summary: PublicScheduleSummary;
+}> {
+  const [assessmentSchedules, trainingSchedules] = await Promise.all([
+    getPublicAssessmentSchedules(),
+    getPublicTrainingSchedules(),
+  ]);
+
+  const todayIso = new Date().toISOString().split('T')[0];
+
+  const upcomingAssessments = assessmentSchedules.filter(
+    (s) => s.status !== 'Cancelled' && s.assessment_date >= todayIso
+  ).length;
+
+  const openAssessmentSlots = assessmentSchedules
+    .filter(
+      (s) =>
+        s.status !== 'Cancelled' &&
+        s.status !== 'Completed' &&
+        s.assessment_date >= todayIso &&
+        s.cacs_status === 'Open for Application'
+    )
+    .reduce((acc, s) => acc + Math.max(0, s.available_slots), 0);
+
+  const enrollingTrainingBatches = trainingSchedules.filter(
+    (t) => t.status === 'Enrolling' && t.available_slots > 0
+  ).length;
+
+  const cacsResultsReady = assessmentSchedules.filter(
+    (s) => s.cacs_status === 'Results Released / Ready for Claiming'
+  ).length;
+
+  return {
+    assessmentSchedules,
+    trainingSchedules,
+    summary: {
+      upcomingAssessments,
+      openAssessmentSlots,
+      enrollingTrainingBatches,
+      cacsResultsReady,
+    },
+  };
 }

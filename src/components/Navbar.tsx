@@ -8,7 +8,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import MaterialIcon, { MaterialIconName } from '@/components/MaterialIcon';
 import { MOTION_EASE } from '@/components/common/MotionPrimitives';
 
-type NavId = 'home' | 'centers' | 'assessor' | 'industry-tvet-board';
+type NavId = 'home' | 'centers' | 'assessor' | 'schedules' | 'industry-tvet-board';
 
 interface NavDropdownChild {
   id: 'assessment' | 'training' | 'cbtvet';
@@ -83,6 +83,7 @@ function resolveActiveNavId(pathname: string): NavId | null {
     return 'centers';
   }
   if (pathname.startsWith('/assessors-trainers')) return 'assessor';
+  if (pathname.startsWith('/schedules')) return 'schedules';
   if (pathname.startsWith('/industry-tvet-board')) return 'industry-tvet-board';
   return null;
 }
@@ -385,6 +386,29 @@ export default function Navbar() {
               </AnimatePresence>
             </div>
 
+            {/* Schedules & CACS */}
+            <Link
+              href="/schedules"
+              aria-current={activeId === 'schedules' ? 'page' : undefined}
+              className={`relative inline-flex items-center gap-1.5 h-full px-3 text-sm whitespace-nowrap transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-inset ${activeId === 'schedules'
+                ? 'font-semibold text-[#1D4ED8]'
+                : 'font-medium text-slate-600 hover:text-slate-900'
+                }`}
+            >
+              <MaterialIcon
+                name="fact_check"
+                className={`w-[18px] h-[18px] shrink-0 transition-colors ${activeId === 'schedules' ? 'text-[#1D4ED8]' : 'text-slate-400'
+                  }`}
+              />
+              <span>Schedules</span>
+              {activeId === 'schedules' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-2.5 bottom-0 h-0.5 bg-[#1D4ED8] rounded-t"
+                />
+              )}
+            </Link>
+
             {/* Industry TVET Board */}
             <Link
               href="/industry-tvet-board"
@@ -611,6 +635,33 @@ export default function Navbar() {
                     </div>
                   )}
                 </div>
+
+                {/* Schedules & CACS */}
+                <Link
+                  href="/schedules"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${activeId === 'schedules'
+                    ? 'bg-blue-50/80 text-[#1D4ED8]'
+                    : 'hover:bg-slate-50 text-slate-800'
+                    }`}
+                >
+                  <div
+                    className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${activeId === 'schedules'
+                      ? 'bg-[#1D4ED8] text-white'
+                      : 'bg-slate-100 text-slate-600'
+                      }`}
+                  >
+                    <MaterialIcon name="fact_check" className="w-4 h-4" />
+                  </div>
+                  <span className="text-[13px] sm:text-sm font-semibold">
+                    Schedules &amp; CACS
+                  </span>
+                  {activeId === 'schedules' && (
+                    <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1D4ED8] text-white">
+                      Current
+                    </span>
+                  )}
+                </Link>
 
                 {/* Industry TVET Board */}
                 <Link

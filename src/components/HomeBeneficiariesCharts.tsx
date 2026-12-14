@@ -99,19 +99,43 @@ export default function HomeBeneficiariesCharts({
   initialData?: BeneficiariesDatasetResponse | null;
 }) {
   const prefersReducedMotion = useReducedMotion();
+  const [selectedStatus, setSelectedStatus] = useState<string>(
+    initialData?.activeStatus || 'Completed'
+  );
   const [selectedMunicipality, setSelectedMunicipality] = useState<string>('all');
   const [donutMode, setDonutMode] = useState<DonutMode>('municipality');
   const [activeDonutIdx, setActiveDonutIdx] = useState<number | null>(null);
   const [showAllInLgu, setShowAllInLgu] = useState<boolean>(false);
   const [showZeroOnly, setShowZeroOnly] = useState<boolean>(false);
 
-  const { data: dataset, isLoading, isError } = useQuery<BeneficiariesDatasetResponse | null>({
-    queryKey: ['pub-beneficiaries'],
-    queryFn: async () => initialData,
-    initialData,
-    enabled: false,
-    staleTime: Infinity,
+  const {
+    data: dataset,
+    isLoading,
+    isFetching,
+    isError,
+  } = useQuery<BeneficiariesDatasetResponse | null>({
+    queryKey: ['pub-beneficiaries', selectedStatus],
+    queryFn: async () => {
+      const res = await fetch(`/api/beneficiaries?status=${encodeURIComponent(selectedStatus)}`);
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to load beneficiaries');
+      }
+      return json.data as BeneficiariesDatasetResponse;
+    },
+    initialData: selectedStatus === 'Completed' ? initialData : undefined,
+    placeholderData: (prev) => prev,
+    staleTime: 15 * 1000,
+    refetchOnWindowFocus: false,
   });
+
+  const statusOptions = useMemo(() => {
+    const raw =
+      dataset?.availableStatuses ||
+      initialData?.availableStatuses || ['Completed'];
+    const unique = Array.from(new Set(['Completed', ...raw]));
+    return unique;
+  }, [dataset?.availableStatuses, initialData?.availableStatuses]);
 
   const municipalityBars = useMemo(() => {
     return dataset?.byMunicipality || [];
@@ -220,7 +244,7 @@ export default function HomeBeneficiariesCharts({
           Beneficiaries analytics dataset is not populated yet.
         </p>
         <p className="text-xs text-slate-500 mt-1">
-          An administrator can upload the Consolidated Excel workbook from the Admin Importer to publish these charts.
+          Live EGACE Google Sheets data is syncing or temporarily unavailable. Please refresh shortly.
         </p>
       </div>
     );
@@ -230,18 +254,53 @@ export default function HomeBeneficiariesCharts({
 
   return (
     <div className="space-y-6">
-      {/* Section Heading */}
-      <div>
-        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#1D4ED8] mb-1.5">
-          <MaterialIcon name="bar_chart" className="w-4 h-4" />
-          <span>Provincial Training Reach</span>
+      {/* Section Heading + Training Status Filter */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#1D4ED8] mb-1.5">
+            <MaterialIcon name="bar_chart" className="w-4 h-4" />
+            <span>Provincial Training Reach</span>
+          </div>
+          <h2 className="font-display text-2xl sm:text-[1.65rem] font-bold tracking-tight text-slate-950">
+            Beneficiaries Trained Across Davao del Sur
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed max-w-2xl">
+            Consolidated barangay-level beneficiary distribution across Digos City and all 9 municipalities.
+          </p>
         </div>
-        <h2 className="font-display text-2xl sm:text-[1.65rem] font-bold tracking-tight text-slate-950">
-          Beneficiaries Trained Across Davao del Sur
-        </h2>
-        <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed max-w-2xl">
-          Consolidated barangay-level beneficiary distribution across Digos City and all 9 municipalities.
-        </p>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <label
+            htmlFor="beneficiaries-status-filter"
+            className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap"
+          >
+            Training Status
+          </label>
+          <div className="relative">
+            <select
+              id="beneficiaries-status-filter"
+              value={selectedStatus}
+              onChange={(e) => {
+                setSelectedStatus(e.target.value);
+                setActiveDonutIdx(null);
+              }}
+              className="h-9 pl-3 pr-8 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900 shadow-2xs focus:outline-none focus:border-[#1D4ED8]"
+            >
+              {statusOptions.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+              <option value="All">All Statuses</option>
+            </select>
+            {isFetching && (
+              <span
+                className="absolute right-7 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-[#1D4ED8] animate-ping pointer-events-none"
+                aria-hidden="true"
+              />
+            )}
+          </div>
+        </div>
       </div>
 
       {/* 4-Card KPI Strip (30% Deep Slate Anchor + 60% White Cards + 10% Royal Blue Accent) */}

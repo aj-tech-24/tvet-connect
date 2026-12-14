@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { queryDb } from '@/lib/server-db';
 import { timedJsonResponse } from '@/lib/server-timing';
-import { getCachedDirectory, setCachedDirectory } from '@/lib/directory-cache';
+import { getCachedDirectoryWithSWR, setCachedDirectory } from '@/lib/directory-cache';
 import { invalidateAllServerCaches } from '@/lib/admin-crud-helpers';
 import { enforceRateLimit } from '@/lib/security/rate-limit';
 import { requireAdminSession } from '@/lib/security/admin-auth';
@@ -36,95 +36,103 @@ export async function GET(request: Request) {
       request.headers.get('cache-control') === 'no-cache';
     const cacheKey = 'admin_expiry_alerts_v3';
 
+    const fetchAndCacheAlerts = async () => {
+      const [acAlerts, pracAlerts] = await Promise.all([
+        queryDb(`
+          SELECT
+            aca.id,
+            'Assessment Center' AS type,
+            i.name AS entity_name,
+            i.address AS address,
+            q.title AS qualification,
+            aca.accreditation_number,
+            aca.date_accredited,
+            aca.valid_until,
+            (aca.valid_until - CURRENT_DATE) AS days_remaining,
+            i.telephone AS contact,
+            i.center_manager AS focal_person,
+            aca.evidence_file_id,
+            aca.evidence_name,
+            aca.evidence_mime,
+            aca.renewal_notes,
+            CASE
+              WHEN aca.valid_until < CURRENT_DATE THEN 'expired'
+              WHEN (aca.valid_until - CURRENT_DATE) <= 30 THEN 'critical'
+              ELSE 'warning'
+            END AS urgency
+          FROM assessment_center_accreditations aca
+          JOIN institutions i ON i.id = aca.institution_id
+          JOIN qualifications q ON q.id = aca.qualification_id
+          WHERE aca.valid_until <= (CURRENT_DATE + INTERVAL '90 days')
+          ORDER BY days_remaining ASC
+        `),
+        queryDb(`
+          SELECT
+            pa.id,
+            'Practitioner' AS type,
+            p.full_name AS entity_name,
+            COALESCE(p.company_name, p.province) AS address,
+            q.title AS qualification,
+            pa.accreditation_number,
+            pa.date_accredited,
+            pa.valid_until,
+            (pa.valid_until - CURRENT_DATE) AS days_remaining,
+            p.present_designation AS focal_person,
+            p.company_name AS contact,
+            pa.evidence_file_id,
+            pa.evidence_name,
+            pa.evidence_mime,
+            pa.renewal_notes,
+            CASE
+              WHEN pa.valid_until < CURRENT_DATE THEN 'expired'
+              WHEN (pa.valid_until - CURRENT_DATE) <= 30 THEN 'critical'
+              ELSE 'warning'
+            END AS urgency
+          FROM practitioner_accreditations pa
+          JOIN practitioners p ON p.id = pa.practitioner_id
+          JOIN qualifications q ON q.id = pa.qualification_id
+          WHERE pa.valid_until <= (CURRENT_DATE + INTERVAL '90 days')
+          ORDER BY days_remaining ASC
+        `),
+      ]);
+
+      const allAlerts = [...acAlerts, ...pracAlerts].sort(
+        (a, b) => a.days_remaining - b.days_remaining
+      );
+
+      const summary = {
+        totalExpiringOrExpired: allAlerts.length,
+        expiredCount: allAlerts.filter((a) => a.urgency === 'expired').length,
+        criticalCount: allAlerts.filter((a) => a.urgency === 'critical').length,
+        warningCount: allAlerts.filter((a) => a.urgency === 'warning').length,
+      };
+
+      const payload = {
+        success: true,
+        summary,
+        alerts: allAlerts,
+      };
+      setCachedDirectory(cacheKey, payload);
+      return payload;
+    };
+
     if (!isFresh) {
-      const cached = getCachedDirectory(cacheKey);
+      const cached = getCachedDirectoryWithSWR(cacheKey);
       if (cached) {
+        if (cached.status === 'STALE') {
+          fetchAndCacheAlerts().catch(() => {});
+        }
         return timedJsonResponse(
-          cached,
-          { auth_ms: 0, db_ms: 0, cache_status: 'HIT' },
+          cached.data,
+          { auth_ms: 0, db_ms: 0, cache_status: cached.status },
           { headers: rateHeaders }
         );
       }
     }
 
     const dbStart = performance.now();
-    const [acAlerts, pracAlerts] = await Promise.all([
-      queryDb(`
-        SELECT
-          aca.id,
-          'Assessment Center' AS type,
-          i.name AS entity_name,
-          i.address AS address,
-          q.title AS qualification,
-          aca.accreditation_number,
-          aca.date_accredited,
-          aca.valid_until,
-          (aca.valid_until - CURRENT_DATE) AS days_remaining,
-          i.telephone AS contact,
-          i.center_manager AS focal_person,
-          aca.evidence_file_id,
-          aca.evidence_name,
-          aca.evidence_mime,
-          aca.renewal_notes,
-          CASE
-            WHEN aca.valid_until < CURRENT_DATE THEN 'expired'
-            WHEN (aca.valid_until - CURRENT_DATE) <= 30 THEN 'critical'
-            ELSE 'warning'
-          END AS urgency
-        FROM assessment_center_accreditations aca
-        JOIN institutions i ON i.id = aca.institution_id
-        JOIN qualifications q ON q.id = aca.qualification_id
-        WHERE aca.valid_until <= (CURRENT_DATE + INTERVAL '90 days')
-        ORDER BY days_remaining ASC
-      `),
-      queryDb(`
-        SELECT
-          pa.id,
-          'Practitioner' AS type,
-          p.full_name AS entity_name,
-          COALESCE(p.company_name, p.province) AS address,
-          q.title AS qualification,
-          pa.accreditation_number,
-          pa.date_accredited,
-          pa.valid_until,
-          (pa.valid_until - CURRENT_DATE) AS days_remaining,
-          p.present_designation AS focal_person,
-          p.company_name AS contact,
-          pa.evidence_file_id,
-          pa.evidence_name,
-          pa.evidence_mime,
-          pa.renewal_notes,
-          CASE
-            WHEN pa.valid_until < CURRENT_DATE THEN 'expired'
-            WHEN (pa.valid_until - CURRENT_DATE) <= 30 THEN 'critical'
-            ELSE 'warning'
-          END AS urgency
-        FROM practitioner_accreditations pa
-        JOIN practitioners p ON p.id = pa.practitioner_id
-        JOIN qualifications q ON q.id = pa.qualification_id
-        WHERE pa.valid_until <= (CURRENT_DATE + INTERVAL '90 days')
-        ORDER BY days_remaining ASC
-      `),
-    ]);
+    const payload = await fetchAndCacheAlerts();
     const dbMs = performance.now() - dbStart;
-
-    const allAlerts = [...acAlerts, ...pracAlerts].sort(
-      (a, b) => a.days_remaining - b.days_remaining
-    );
-
-    const summary = {
-      totalExpiringOrExpired: allAlerts.length,
-      expiredCount: allAlerts.filter((a) => a.urgency === 'expired').length,
-      criticalCount: allAlerts.filter((a) => a.urgency === 'critical').length,
-      warningCount: allAlerts.filter((a) => a.urgency === 'warning').length,
-    };
-
-    const payload = {
-      success: true,
-      summary,
-      alerts: allAlerts,
-    };
-    setCachedDirectory(cacheKey, payload);
 
     return timedJsonResponse(
       payload,

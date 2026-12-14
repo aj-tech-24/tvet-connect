@@ -144,7 +144,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       items: [
         { label: 'Assessment Centers', href: '/admin/centers', icon: Building2 },
         { label: 'CBTVET Centers', href: '/admin/cbtvet-centers', icon: MapPin },
-        { label: 'Assessment Scheduling', href: '/admin/scheduling', icon: CalendarDays },
+        { label: 'Scheduling', href: '/admin/scheduling', icon: CalendarDays },
         { label: 'Training Centers', href: '/admin/programs', icon: GraduationCap },
         { label: 'Assessors & Trainers', href: '/admin/practitioners', icon: UserCheck },
         { label: 'TMIS Importer', href: '/admin/import', icon: UploadCloud },

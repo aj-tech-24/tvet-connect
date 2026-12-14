@@ -23,8 +23,9 @@ export async function GET(request: Request) {
       searchParams.get('fresh') === 'true' ||
       request.headers.get('cache-control') === 'no-cache';
 
+    const status = searchParams.get('status') || 'Completed';
     const dbStart = performance.now();
-    const data = await getPublicBeneficiaries(isFresh);
+    const data = await getPublicBeneficiaries(isFresh, status);
     const dbMs = performance.now() - dbStart;
 
     return timedJsonResponse(

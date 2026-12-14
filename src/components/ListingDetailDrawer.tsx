@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef, memo } from 'react';
+import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
 import MaterialIcon from '@/components/MaterialIcon';
 import { MOTION_EASE } from '@/components/common/MotionPrimitives';
@@ -267,6 +268,17 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
                 <span>Open in Maps</span>
                 <MaterialIcon name="open_in_new" className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               </a>
+            )}
+
+            {item.category === 'assessment' && (
+              <Link
+                href={`/schedules?center=${encodeURIComponent(item.id)}`}
+                onClick={onClose}
+                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-md border border-blue-200 bg-blue-50 text-[#1D4ED8] hover:bg-blue-100 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
+              >
+                <MaterialIcon name="fact_check" className="w-3.5 h-3.5 shrink-0" />
+                <span>Assessment Schedules</span>
+              </Link>
             )}
 
             <button

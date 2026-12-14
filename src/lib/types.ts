@@ -174,3 +174,74 @@ export interface ExpiryAlertItem {
   urgency: 'critical' | 'warning' | 'expired'; // <30 days: critical, 30-90: warning, <0: expired
   contact?: string;
 }
+
+export const CACS_STATUS_OPTIONS = [
+  'Open for Application',
+  'Screening / Document Verification',
+  'Confirmed for Assessment',
+  'Assessment Ongoing',
+  'CACS Result Encoding',
+  'Results Released / Ready for Claiming',
+  'Closed',
+] as const;
+
+export type CacsStatus = (typeof CACS_STATUS_OPTIONS)[number];
+
+export interface PublicAssessmentSchedule {
+  id: string;
+  institution_id: string;
+  assessment_center: string;
+  center_address: string;
+  municipality: string;
+  telephone?: string | null;
+  center_manager?: string | null;
+  qualification_title: string;
+  sector: string;
+  assessor_name: string;
+  assessment_date: string;
+  start_time: string;
+  end_time: string;
+  candidate_count: number;
+  occupied_slots: number;
+  available_slots: number;
+  status: 'Scheduled' | 'In Progress' | 'Completed' | 'Cancelled' | 'Rescheduled';
+  cacs_batch_code?: string | null;
+  cacs_status: CacsStatus;
+  modality?: string | null;
+  trep?: string | null;
+  day_name?: string | null;
+  assessed_count?: number | null;
+  competent_count?: number | null;
+  cacs_updated_at?: string | null;
+  venue_notes?: string | null;
+  cancellation_reason?: string | null;
+}
+
+export interface PublicTrainingSchedule {
+  id: string;
+  institution_id: string;
+  training_center: string;
+  center_address: string;
+  municipality: string;
+  telephone?: string | null;
+  qualification_title: string;
+  sector: string;
+  trainer_name?: string | null;
+  batch_code?: string | null;
+  scholarship_type: string;
+  start_date: string;
+  end_date: string;
+  schedule_days: string;
+  slot_capacity: number;
+  enrolled_count: number;
+  available_slots: number;
+  status: 'Enrolling' | 'Ongoing' | 'Completed' | 'Cancelled' | 'Postponed';
+  enrollment_requirements?: string | null;
+}
+
+export interface PublicScheduleSummary {
+  upcomingAssessments: number;
+  openAssessmentSlots: number;
+  enrollingTrainingBatches: number;
+  cacsResultsReady: number;
+}

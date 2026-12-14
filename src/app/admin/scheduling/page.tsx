@@ -15,6 +15,7 @@ import {
   Award,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   X,
   Printer,
   Trash2,
@@ -23,11 +24,22 @@ import {
   ShieldCheck,
   AlertTriangle,
   Pencil,
+  FileSpreadsheet,
+  Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatReadableDate } from '@/lib/date-utils';
 import { useDebounce } from '@/lib/hooks/useDebounce';
+import { CACS_STATUS_OPTIONS, type CacsStatus } from '@/lib/types';
+import TrainingSchedulesManager from '@/components/admin/TrainingSchedulesManager';
+import CacsGoogleSheetsSyncModal from '@/components/admin/CacsGoogleSheetsSyncModal';
+import {
+  AnimatedNumber,
+  SpringSegmentedToggle,
+  StaggerGroup,
+  StaggerItem,
+} from '@/components/common/MotionPrimitives';
 
 interface ScheduleItem {
   id: string;
@@ -38,6 +50,16 @@ interface ScheduleItem {
   start_time: string;
   end_time: string;
   candidate_count: number;
+  occupied_slots?: number;
+  is_public?: boolean;
+  cacs_batch_code?: string | null;
+  cacs_status?: CacsStatus;
+  modality?: string | null;
+  trep?: string | null;
+  day_name?: string | null;
+  assessed_count?: number | null;
+  competent_count?: number | null;
+  cacs_updated_at?: string | null;
   status: 'Scheduled' | 'In Progress' | 'Completed' | 'Cancelled' | 'Rescheduled';
   venue_notes?: string | null;
   cancellation_reason?: string | null;
@@ -91,8 +113,13 @@ interface AssessorOption {
 export default function AssessmentSchedulingPage() {
   const queryClient = useQueryClient();
 
-  // View state: 'calendar' or 'list'
-  const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
+  // Top-level section: Assessment & CACS vs Training Schedules
+  const [scheduleSection, setScheduleSection] = useState<'assessment' | 'training'>('assessment');
+  const [isSheetsSyncOpen, setIsSheetsSyncOpen] = useState(false);
+
+  // View state: 'calendar' or 'list' (By Center)
+  const [viewMode, setViewMode] = useState<'calendar' | 'list'>('list');
+  const [activeAdminCenterModalId, setActiveAdminCenterModalId] = useState<string | null>(null);
 
   // Month state for Calendar (default to current month)
   const [currentMonthDate, setCurrentMonthDate] = useState(() => new Date());
@@ -121,6 +148,8 @@ export default function AssessmentSchedulingPage() {
   const [formStartTime, setFormStartTime] = useState('08:00');
   const [formEndTime, setFormEndTime] = useState('17:00');
   const [formCandidates, setFormCandidates] = useState(10);
+  const [formModality, setFormModality] = useState('Face-to-Face');
+  const [formTrep, setFormTrep] = useState('');
   const [formNotes, setFormNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -135,6 +164,7 @@ export default function AssessmentSchedulingPage() {
   const {
     data: schedulesData,
     isLoading: schedulesLoading,
+    isFetching: schedulesFetching,
     refetch: refetchSchedules,
   } = useQuery({
     queryKey: ['admin-schedules', monthQueryString, selectedStatusFilter, selectedCenterFilter, debouncedSearch],
@@ -152,7 +182,8 @@ export default function AssessmentSchedulingPage() {
       const json = await res.json();
       return json.success ? (json.data as ScheduleItem[]) : [];
     },
-    staleTime: 60 * 1000,
+    staleTime: 2 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const schedulesList: ScheduleItem[] = useMemo(() => schedulesData || [], [schedulesData]);
@@ -177,6 +208,62 @@ export default function AssessmentSchedulingPage() {
   const allQualifications: QualificationOption[] = useMemo(
     () => optionsData?.allQualifications || [],
     [optionsData]
+  );
+
+  const groupedAdminCenters = useMemo(() => {
+    const normCenterKey = (name: string) =>
+      String(name || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+
+    const map = new Map<
+      string,
+      {
+        institution_id: string;
+        assessment_center: string;
+        center_address: string;
+        totalPax: number;
+        schedules: ScheduleItem[];
+      }
+    >();
+    for (const item of schedulesList) {
+      const key = normCenterKey(item.assessment_center) || item.institution_id;
+      const matchedAccredCenter = availableCenters.find(
+        (c) =>
+          c.id === item.institution_id ||
+          normCenterKey(c.assessment_center) === key
+      );
+      let grp = map.get(key);
+      if (!grp) {
+        grp = {
+          institution_id: matchedAccredCenter?.id || item.institution_id,
+          assessment_center: matchedAccredCenter?.assessment_center || item.assessment_center,
+          center_address: matchedAccredCenter?.address || item.center_address,
+          totalPax: 0,
+          schedules: [],
+        };
+        map.set(key, grp);
+      }
+      grp.schedules.push(item);
+      grp.totalPax += item.candidate_count || 0;
+    }
+    return Array.from(map.values())
+      .map((g) => {
+        g.schedules.sort(
+          (a, b) =>
+            a.assessment_date.localeCompare(b.assessment_date) ||
+            a.qualification_title.localeCompare(b.qualification_title) ||
+            a.assessor_name.localeCompare(b.assessor_name) ||
+            a.id.localeCompare(b.id)
+        );
+        return g;
+      })
+      .sort((a, b) => a.assessment_center.localeCompare(b.assessment_center));
+  }, [schedulesList, availableCenters]);
+
+  const activeAdminCenterGroup = useMemo(
+    () => groupedAdminCenters.find((g) => g.institution_id === activeAdminCenterModalId) || null,
+    [groupedAdminCenters, activeAdminCenterModalId]
   );
 
   // Qualifications accredited for the selected center
@@ -222,9 +309,17 @@ export default function AssessmentSchedulingPage() {
   const [editStartTime, setEditStartTime] = useState('08:00');
   const [editEndTime, setEditEndTime] = useState('17:00');
   const [editCandidates, setEditCandidates] = useState(10);
+  const [editModality, setEditModality] = useState('Face-to-Face');
+  const [editTrep, setEditTrep] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [editStatus, setEditStatus] = useState<ScheduleItem['status']>('Scheduled');
   const [editCancellationReason, setEditCancellationReason] = useState('');
+  const [editCacsBatchCode, setEditCacsBatchCode] = useState('');
+  const [editCacsStatus, setEditCacsStatus] = useState<CacsStatus>('Open for Application');
+  const [editOccupiedSlots, setEditOccupiedSlots] = useState(0);
+  const [editAssessedCount, setEditAssessedCount] = useState<string>('');
+  const [editCompetentCount, setEditCompetentCount] = useState<string>('');
+  const [editIsPublic, setEditIsPublic] = useState(true);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   // Edit Modal: Qualifications accredited for the selected center
@@ -259,19 +354,34 @@ export default function AssessmentSchedulingPage() {
     return editAssessors.find((a) => a.id === editAssessorId);
   }, [editAssessors, editAssessorId]);
 
-  // Open Edit Modal
+  // Open Edit Modal (auto-detect accredited center ID if institution_id came from a duplicate row)
   const handleOpenEdit = (schedule: ScheduleItem) => {
     setEditingSchedule(schedule);
-    setEditCenterId(schedule.institution_id);
+    const norm = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const exactMatch = availableCenters.find((c) => c.id === schedule.institution_id);
+    const nameMatch = !exactMatch
+      ? availableCenters.find(
+          (c) => norm(c.assessment_center) === norm(schedule.assessment_center)
+        )
+      : null;
+    setEditCenterId(exactMatch?.id || nameMatch?.id || schedule.institution_id);
     setEditQualId(schedule.qualification_id);
     setEditAssessorId(schedule.practitioner_id);
     setEditDate(schedule.assessment_date);
     setEditStartTime(schedule.start_time ? schedule.start_time.slice(0, 5) : '08:00');
     setEditEndTime(schedule.end_time ? schedule.end_time.slice(0, 5) : '17:00');
     setEditCandidates(schedule.candidate_count || 10);
+    setEditModality(schedule.modality || 'Face-to-Face');
+    setEditTrep(schedule.trep || '');
     setEditNotes(schedule.venue_notes || '');
     setEditStatus(schedule.status);
     setEditCancellationReason(schedule.cancellation_reason || '');
+    setEditCacsBatchCode(schedule.cacs_batch_code || '');
+    setEditCacsStatus(schedule.cacs_status || 'Open for Application');
+    setEditOccupiedSlots(schedule.occupied_slots ?? 0);
+    setEditAssessedCount(schedule.assessed_count != null ? String(schedule.assessed_count) : '');
+    setEditCompetentCount(schedule.competent_count != null ? String(schedule.competent_count) : '');
+    setEditIsPublic(schedule.is_public ?? true);
     setIsEditModalOpen(true);
   };
 
@@ -279,16 +389,8 @@ export default function AssessmentSchedulingPage() {
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingSchedule) return;
-    if (!editCenterId || !editQualId || !editAssessorId || !editDate) {
-      toast.error('Please complete all required fields.');
-      return;
-    }
-
-    if (
-      selectedEditAssessorDetails?.is_booked &&
-      selectedEditAssessorDetails.id !== editingSchedule.practitioner_id
-    ) {
-      toast.error('The selected assessor already has a schedule conflict on this date.');
+    if (!editDate) {
+      toast.error('Please select an assessment date.');
       return;
     }
 
@@ -298,16 +400,15 @@ export default function AssessmentSchedulingPage() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          institution_id: editCenterId,
-          qualification_id: editQualId,
-          practitioner_id: editAssessorId,
+          institution_id: editCenterId || null,
+          qualification_id: editQualId || null,
+          practitioner_id: editAssessorId || null,
           assessment_date: editDate,
           start_time: editStartTime,
           end_time: editEndTime,
           candidate_count: editCandidates,
-          venue_notes: editNotes || null,
-          status: editStatus,
-          cancellation_reason: editStatus === 'Cancelled' ? editCancellationReason : null,
+          modality: editModality || 'Face-to-Face',
+          trep: editTrep || null,
         }),
       });
 
@@ -345,6 +446,12 @@ export default function AssessmentSchedulingPage() {
                 venue_notes: editNotes,
                 status: editStatus,
                 cancellation_reason: editStatus === 'Cancelled' ? editCancellationReason : null,
+                cacs_batch_code: editCacsBatchCode || null,
+                cacs_status: editCacsStatus,
+                occupied_slots: editOccupiedSlots,
+                assessed_count: editAssessedCount === '' ? null : Number(editAssessedCount),
+                competent_count: editCompetentCount === '' ? null : Number(editCompetentCount),
+                is_public: editIsPublic,
                 assessment_center: centerName,
                 qualification_title: qualTitle,
                 assessor_name: assessorObj?.full_name || prev.assessor_name,
@@ -444,6 +551,8 @@ export default function AssessmentSchedulingPage() {
     setFormQualId('');
     setFormAssessorId('');
     setFormNotes('');
+    setFormModality('Face-to-Face');
+    setFormTrep('');
     setFormCandidates(10);
   };
 
@@ -483,10 +592,9 @@ export default function AssessmentSchedulingPage() {
           qualification_id: formQualId,
           practitioner_id: formAssessorId,
           assessment_date: formDate,
-          start_time: formStartTime,
-          end_time: formEndTime,
           candidate_count: formCandidates,
-          venue_notes: formNotes || null,
+          modality: formModality || 'Face-to-Face',
+          trep: formTrep || null,
         }),
       });
 
@@ -507,7 +615,10 @@ export default function AssessmentSchedulingPage() {
   };
 
   // Update Schedule Status
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
+
   const handleUpdateStatus = async (id: string, newStatus: ScheduleItem['status']) => {
+    setUpdatingStatusId(id);
     try {
       const res = await fetch(`/api/admin/schedules/${id}`, {
         method: 'PUT',
@@ -524,6 +635,8 @@ export default function AssessmentSchedulingPage() {
       }
     } catch (err: any) {
       toast.error(err.message || 'Error updating status');
+    } finally {
+      setUpdatingStatusId(null);
     }
   };
 
@@ -600,115 +713,152 @@ export default function AssessmentSchedulingPage() {
   return (
     <div className="space-y-5 pb-12">
       {/* 1. TOP HEADER & PRIMARY ACTIONS */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">Assessment Scheduling</h1>
-            <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold">
-              TESDA DavSur
+          <div className="flex items-center gap-2.5">
+            <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F172A] tracking-tight">
+              Scheduling
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1D4ED8] border border-blue-200 text-[11px] font-semibold">
+              Assessment Centers
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Coordinate certified TVET competency assessors with accredited assessment centers and designated qualifications.
+            Live Google Sheets assessment schedules grouped by accredited Assessment Center across Davao del Sur.
           </p>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          {/* View mode toggle */}
-          <div className="inline-flex items-center p-0.5 rounded-lg border border-slate-200 bg-slate-100">
-            <button
-              type="button"
-              onClick={() => setViewMode('calendar')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                viewMode === 'calendar'
-                  ? 'bg-white text-[#1D4ED8] shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <CalendarDays className="w-3.5 h-3.5" />
-              <span>Calendar</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('list')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                viewMode === 'list'
-                  ? 'bg-white text-[#1D4ED8] shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <ListFilter className="w-3.5 h-3.5" />
-              <span>Roster List</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => refetchSchedules()}
-            className="h-9 px-3 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
-            <span className="hidden sm:inline">Refresh</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              resetForm();
-              setIsCreateModalOpen(true);
-            }}
-            className="h-9 px-3.5 rounded-md bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shadow-xs"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Schedule</span>
-          </button>
         </div>
       </div>
 
-      {/* 2. TOP METRIC STRIP (4 KPI Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-            <span>Upcoming Sessions</span>
-            <Clock className="w-4 h-4 text-[#1D4ED8]" />
+      {/* 2. TOP METRIC STRIP (4 KPI Cards — 60-30-10) */}
+      <StaggerGroup className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <StaggerItem className="bg-[#0F172A] text-white border border-slate-800 rounded-xl p-4 shadow-sm">
+          <div className="flex items-center justify-between text-slate-300 text-[11px] font-semibold uppercase tracking-wider">
+            <span>Scheduled Batches</span>
+            <Clock className="w-4 h-4 text-blue-400" />
           </div>
-          <div className="text-2xl font-bold font-mono text-slate-900 mt-2">{stats.scheduled}</div>
-          <p className="text-[11px] text-slate-500 mt-1">Confirmed testing schedules</p>
-        </div>
+          <div className="font-display text-2xl sm:text-3xl font-extrabold text-white mt-2">
+            {schedulesLoading ? (
+              <div className="h-8 w-20 rounded-md bg-slate-700 animate-pulse" />
+            ) : (
+              <AnimatedNumber value={stats.total} />
+            )}
+          </div>
+          <p className="text-[11px] text-slate-400 mt-1">Synced from Google Sheets</p>
+        </StaggerItem>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+        <StaggerItem className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-300 transition-colors">
+          <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold uppercase tracking-wider">
             <span>Deployed Assessors</span>
             <UserCheck className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-bold font-mono text-slate-900 mt-2">{stats.uniqueAssessors}</div>
+          <div className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F172A] mt-2">
+            {schedulesLoading ? (
+              <div className="h-8 w-16 rounded-md bg-slate-200 animate-pulse" />
+            ) : (
+              <AnimatedNumber value={stats.uniqueAssessors} />
+            )}
+          </div>
           <p className="text-[11px] text-slate-500 mt-1">Certified practitioners active</p>
-        </div>
+        </StaggerItem>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-            <span>Candidate Capacity</span>
-            <Users className="w-4 h-4 text-blue-600" />
+        <StaggerItem className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-300 transition-colors">
+          <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold uppercase tracking-wider">
+            <span>Total Pax</span>
+            <Users className="w-4 h-4 text-[#1D4ED8]" />
           </div>
-          <div className="text-2xl font-bold font-mono text-slate-900 mt-2">{stats.candidatesTotal}</div>
-          <p className="text-[11px] text-slate-500 mt-1">Total examinee slots assigned</p>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-            <span>Completed Assessments</span>
-            <ShieldCheck className="w-4 h-4 text-purple-600" />
+          <div className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F172A] mt-2">
+            {schedulesLoading ? (
+              <div className="h-8 w-20 rounded-md bg-slate-200 animate-pulse" />
+            ) : (
+              <AnimatedNumber value={stats.candidatesTotal} />
+            )}
           </div>
-          <div className="text-2xl font-bold font-mono text-slate-900 mt-2">{stats.completed}</div>
-          <p className="text-[11px] text-slate-500 mt-1">Successfully concluded events</p>
-        </div>
-      </div>
+          <p className="text-[11px] text-slate-500 mt-1">Total examinees scheduled</p>
+        </StaggerItem>
 
-      {/* 3. CALENDAR VIEW OR LIST ROSTER VIEW */}
+        <StaggerItem className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-300 transition-colors">
+          <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold uppercase tracking-wider">
+            <span>Assessment Centers</span>
+            <Building2 className="w-4 h-4 text-[#1D4ED8]" />
+          </div>
+          <div className="font-display text-2xl sm:text-3xl font-extrabold text-[#0F172A] mt-2">
+            {schedulesLoading ? (
+              <div className="h-8 w-14 rounded-md bg-slate-200 animate-pulse" />
+            ) : (
+              <AnimatedNumber value={groupedAdminCenters.length} />
+            )}
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1">Active testing venues</p>
+        </StaggerItem>
+      </StaggerGroup>
+
+      {/* 3. UNIFIED TOOLBAR + CALENDAR / ROSTER VIEW */}
+      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden relative">
+        {schedulesFetching && !schedulesLoading && (
+          <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-100 overflow-hidden z-10">
+            <div className="h-full w-1/3 bg-[#1D4ED8] animate-pulse rounded-full" />
+          </div>
+        )}
+        {/* Unified Filters & View Controls Bar */}
+        <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+            <div className="relative flex-1 min-w-[200px] max-w-sm">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search center, qualification, TREP, assessor..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:border-[#1D4ED8]"
+              />
+            </div>
+
+            <select
+              value={selectedCenterFilter}
+              onChange={(e) => setSelectedCenterFilter(e.target.value)}
+              className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 max-w-[240px] truncate focus:outline-none focus:border-[#1D4ED8]"
+            >
+              <option value="all">All Assessment Centers</option>
+              {availableCenters.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.assessment_center}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <SpringSegmentedToggle<'calendar' | 'list'>
+              layoutId="admin-sched-view-pill"
+              ariaLabel="Assessment schedule view mode"
+              value={viewMode}
+              onChange={setViewMode}
+              variant="blue"
+              size="sm"
+              options={[
+                { id: 'calendar', label: 'Calendar' },
+                { id: 'list', label: 'By Center' },
+              ]}
+            />
+
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setIsCreateModalOpen(true);
+              }}
+              className="h-9 px-3.5 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New Schedule</span>
+            </button>
+          </div>
+        </div>
+
       {viewMode === 'calendar' ? (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+        <div>
           {/* Calendar Month Navigation Header */}
-          <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
+          <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-white">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-slate-900">
                 {currentMonthDate.toLocaleString('default', { month: 'long', year: 'numeric' })}
@@ -827,139 +977,217 @@ export default function AssessmentSchedulingPage() {
           </div>
         </div>
       ) : (
-        /* LIST / TABLE VIEW */
-        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-          {/* Filters Bar */}
-          <div className="p-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Search center, qualification, assessor, notes..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full h-9 pl-9 pr-3 rounded-md border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
-              />
+        /* BY CENTER GROUPED LIST -> OPENS MODAL */
+        <div className="divide-y divide-slate-200">
+          {schedulesLoading ? (
+            <div className="divide-y divide-slate-200">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="px-4 py-3.5 bg-white flex flex-wrap items-center justify-between gap-3 animate-pulse"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="w-9 h-9 rounded-lg bg-slate-200 shrink-0" />
+                    <div className="space-y-2 flex-1 max-w-md">
+                      <div className="h-4 w-56 max-w-full rounded bg-slate-200" />
+                      <div className="h-3 w-40 max-w-full rounded bg-slate-100" />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="h-6 w-24 rounded-md bg-blue-50" />
+                    <div className="h-6 w-16 rounded-md bg-slate-100" />
+                    <div className="h-7 w-14 rounded-md bg-slate-100" />
+                    <div className="h-7 w-28 rounded-md bg-slate-200" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : groupedAdminCenters.length === 0 ? (
+            <div className="text-center py-12 text-xs text-slate-500">
+              No assessment centers found matching the active criteria.
+            </div>
+          ) : (
+            groupedAdminCenters.map((group) => (
+              <div
+                key={group.institution_id}
+                onClick={() => setActiveAdminCenterModalId(group.institution_id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveAdminCenterModalId(group.institution_id);
+                  }
+                }}
+                className="px-4 py-3.5 bg-white flex flex-wrap items-center justify-between gap-3 hover:bg-blue-50/30 transition-colors cursor-pointer group"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-9 h-9 rounded-lg bg-[#0F172A] group-hover:bg-[#1D4ED8] text-white flex items-center justify-center shrink-0 transition-colors">
+                    <Building2 className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-display font-bold text-sm text-[#0F172A] group-hover:text-[#1D4ED8] transition-colors truncate">
+                      {group.assessment_center}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {group.center_address}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="px-2.5 py-1 rounded-md bg-blue-50 border border-blue-200 text-[#1D4ED8] text-xs font-semibold tabular-nums">
+                    {group.schedules.length} Schedule{group.schedules.length === 1 ? '' : 's'}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 text-xs font-mono font-semibold tabular-nums">
+                    {group.totalPax} Pax
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      resetForm();
+                      setFormCenterId(group.institution_id);
+                      setIsCreateModalOpen(true);
+                    }}
+                    className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-blue-50 hover:border-blue-200 text-slate-700 hover:text-[#1D4ED8] text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </button>
+                  <span className="h-7 px-2.5 rounded-md bg-slate-100 group-hover:bg-[#1D4ED8] text-slate-700 group-hover:text-white text-xs font-semibold inline-flex items-center transition-colors">
+                    View Schedules &rarr;
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+      </div>
+
+      {/* ADMIN CENTER SCHEDULES MODAL */}
+      {activeAdminCenterGroup && (
+        <div
+          onClick={() => setActiveAdminCenterModalId(null)}
+          className="fixed inset-0 z-40 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-[96vw] max-w-[1400px] h-[86vh] flex flex-col overflow-hidden"
+          >
+            <div className="bg-[#0F172A] text-white px-5 py-4 flex items-center justify-between gap-4 shrink-0">
+              <div className="min-w-0">
+                <h3 className="font-display font-bold text-base text-white truncate">
+                  {activeAdminCenterGroup.assessment_center}
+                </h3>
+                <p className="text-xs text-slate-400 truncate mt-0.5">
+                  {activeAdminCenterGroup.center_address} &middot;{' '}
+                  {activeAdminCenterGroup.schedules.length} Schedules &middot;{' '}
+                  {activeAdminCenterGroup.totalPax} Pax
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetForm();
+                    setFormCenterId(activeAdminCenterGroup.institution_id);
+                    setIsCreateModalOpen(true);
+                  }}
+                  className="h-8 px-3 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-semibold inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Schedule</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveAdminCenterModalId(null)}
+                  className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <select
-                value={selectedStatusFilter}
-                onChange={(e) => setSelectedStatusFilter(e.target.value)}
-                className="h-9 px-2.5 rounded-md border border-slate-300 bg-white text-xs text-slate-700 focus:outline-none focus:border-blue-600"
-              >
-                <option value="all">All Statuses</option>
-                <option value="Scheduled">Scheduled</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Completed">Completed</option>
-                <option value="Cancelled">Cancelled</option>
-              </select>
-
-              <select
-                value={selectedCenterFilter}
-                onChange={(e) => setSelectedCenterFilter(e.target.value)}
-                className="h-9 px-2.5 rounded-md border border-slate-300 bg-white text-xs text-slate-700 max-w-[200px] truncate focus:outline-none focus:border-blue-600"
-              >
-                <option value="all">All Assessment Centers</option>
-                {availableCenters.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.assessment_center}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-100/75 border-b border-slate-200 font-semibold text-slate-600">
-                  <th className="py-2.5 px-3">Date & Time</th>
-                  <th className="py-2.5 px-3">Assessment Center</th>
-                  <th className="py-2.5 px-3">Qualification</th>
-                  <th className="py-2.5 px-3">Assessor / Practitioner</th>
-                  <th className="py-2.5 px-3">Candidates</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {schedulesLoading ? (
+            <div className="flex-1 overflow-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-600 sticky top-0">
                   <tr>
-                    <td colSpan={7} className="text-center py-10 text-slate-500">
-                      Loading assessment schedules...
-                    </td>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Date of Assessment</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Day</th>
+                    <th className="py-2.5 px-4">Qualification</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Modality</th>
+                    <th className="py-2.5 px-3 text-center whitespace-nowrap">Pax</th>
+                    <th className="py-2.5 px-3" title="TESDA Representative">TREP</th>
+                    <th className="py-2.5 px-4">Assessor</th>
+                    <th className="py-2.5 px-4 text-right">Actions</th>
                   </tr>
-                ) : schedulesList.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="text-center py-12 text-slate-500">
-                      No assessment schedules found matching the active criteria.
-                    </td>
-                  </tr>
-                ) : (
-                  schedulesList.map((item) => (
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {activeAdminCenterGroup.schedules.map((item) => (
                     <tr key={item.id} className="hover:bg-blue-50/20 transition-colors">
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <div className="font-semibold text-slate-900">
-                          {formatReadableDate(item.assessment_date)}
-                        </div>
-                        <div className="text-[11px] text-slate-500 font-mono">
-                          {item.start_time?.slice(0, 5)} - {item.end_time?.slice(0, 5)}
-                        </div>
+                      <td className="py-2.5 px-4 whitespace-nowrap font-semibold text-slate-900">
+                        {formatReadableDate(item.assessment_date)}
                       </td>
-
-                      <td className="py-2.5 px-3 max-w-[220px]">
-                        <div className="font-semibold text-slate-900 truncate">{item.assessment_center}</div>
-                        <div className="text-[11px] text-slate-500 truncate">{item.center_address}</div>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-slate-600">
+                        {item.day_name ||
+                          new Date(`${item.assessment_date}T00:00:00`).toLocaleDateString(
+                            'en-US',
+                            { weekday: 'long' }
+                          )}
                       </td>
-
-                      <td className="py-2.5 px-3 max-w-[200px]">
-                        <div className="font-semibold text-blue-900 truncate">{item.qualification_title}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">
-                          {item.center_accreditation_number || 'Accredited'}
-                        </div>
+                      <td className="py-2.5 px-4 max-w-[230px] font-semibold text-blue-900 truncate">
+                        {item.qualification_title}
                       </td>
-
-                      <td className="py-2.5 px-3 max-w-[200px]">
-                        <div className="font-semibold text-slate-900 truncate">{item.assessor_name}</div>
-                        <div className="text-[11px] text-slate-500 truncate">
-                          {item.assessor_designation || item.assessor_company || 'Certified Assessor'}
-                        </div>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-slate-700">
+                        {item.modality || '—'}
                       </td>
-
-                      <td className="py-2.5 px-3">
-                        <span className="font-mono font-bold text-slate-800">{item.candidate_count}</span>
-                        <span className="text-slate-500 text-[11px]"> slots</span>
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap font-mono font-bold text-slate-800">
+                        {item.candidate_count}
                       </td>
-
-                      <td className="py-2.5 px-3 whitespace-nowrap">{renderStatusBadge(item.status)}</td>
-
-                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <td className="py-2.5 px-3 max-w-[180px] truncate text-slate-800 font-medium">
+                        {item.trep || '—'}
+                      </td>
+                      <td className="py-2.5 px-4 max-w-[180px] truncate font-semibold text-slate-900">
+                        {item.assessor_name}
+                      </td>
+                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
-                            onClick={() => handleOpenEdit(item)}
-                            className="h-7 px-2.5 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 font-medium text-xs transition-colors inline-flex items-center gap-1"
-                            title="Edit schedule details"
+                            onClick={() => handleUpdateStatus(item.id, 'Completed')}
+                            disabled={item.status === 'Completed' || updatingStatusId === item.id}
+                            title={item.status === 'Completed' ? 'Completed' : 'Mark as Done'}
+                            aria-label="Mark as Done"
+                            className={`w-7 h-7 rounded-md border inline-flex items-center justify-center transition-colors ${
+                              item.status === 'Completed'
+                                ? 'bg-emerald-600 border-emerald-600 text-white cursor-default'
+                                : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 cursor-pointer disabled:opacity-60'
+                            }`}
                           >
-                            <Pencil className="w-3 h-3 text-amber-700" />
-                            <span>Edit</span>
+                            {updatingStatusId === item.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Check className="w-3.5 h-3.5" />
+                            )}
                           </button>
                           <button
                             type="button"
-                            onClick={() => setSelectedScheduleDetail(item)}
-                            className="h-7 px-2.5 rounded bg-slate-100 hover:bg-blue-100 text-blue-700 font-medium text-xs transition-colors"
+                            onClick={() => handleOpenEdit(item)}
+                            title="Reschedule"
+                            aria-label="Reschedule"
+                            className="w-7 h-7 rounded-md border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 inline-flex items-center justify-center transition-colors cursor-pointer"
                           >
-                            Details
+                            <CalendarDays className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -1109,11 +1337,11 @@ export default function AssessmentSchedulingPage() {
                 )}
               </div>
 
-              {/* Step 4: Date, Time & Candidate Capacity */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Step 4: Date of Assessment, Modality, Pax & TREP */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Assessment Date <span className="text-red-500">*</span>
+                    Date of Assessment <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="date"
@@ -1126,28 +1354,7 @@ export default function AssessmentSchedulingPage() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Time Window
-                  </label>
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="time"
-                      value={formStartTime}
-                      onChange={(e) => setFormStartTime(e.target.value)}
-                      className="w-full h-9 px-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
-                    />
-                    <span className="text-slate-400 text-xs">-</span>
-                    <input
-                      type="time"
-                      value={formEndTime}
-                      onChange={(e) => setFormEndTime(e.target.value)}
-                      className="w-full h-9 px-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Candidate Slots
+                    Pax <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -1155,23 +1362,38 @@ export default function AssessmentSchedulingPage() {
                     max="50"
                     value={formCandidates}
                     onChange={(e) => setFormCandidates(parseInt(e.target.value, 10) || 10)}
+                    required
                     className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 font-mono"
                   />
                 </div>
               </div>
 
-              {/* Step 5: Venue Notes */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Venue Notes / Workshop Room (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Building C, Practical Assessment Workshop Area"
-                  value={formNotes}
-                  onChange={(e) => setFormNotes(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Modality
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Face-to-Face, WALK IN SENIOR HIGH"
+                    value={formModality}
+                    onChange={(e) => setFormModality(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    TREP (TESDA Representative)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. SHAINA A. ENICO"
+                    value={formTrep}
+                    onChange={(e) => setFormTrep(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
+                  />
+                </div>
               </div>
 
               {/* Submit Buttons */}
@@ -1236,6 +1458,31 @@ export default function AssessmentSchedulingPage() {
                   </span>
                 </div>
               </div>
+
+              {/* CACS Status & Public Visibility Summary */}
+              {selectedScheduleDetail && (
+                <div className="border border-blue-200/80 bg-blue-50/40 rounded-xl p-3.5 space-y-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                    CACS Status &amp; Public Visibility
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-blue-50 text-[#1D4ED8] border border-blue-200 text-xs font-semibold">
+                      {selectedScheduleDetail.cacs_status || 'Open for Application'}
+                    </span>
+                    {selectedScheduleDetail.cacs_batch_code && (
+                      <span className="font-mono text-[11px] text-slate-600">
+                        Batch: {selectedScheduleDetail.cacs_batch_code}
+                      </span>
+                    )}
+                    <span className="font-mono text-[11px] text-slate-600">
+                      Slots: {selectedScheduleDetail.occupied_slots ?? 0}/{selectedScheduleDetail.candidate_count}
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      {selectedScheduleDetail.is_public === false ? 'Hidden from public' : 'Public'}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* Assessment Center Details */}
               <div className="border border-slate-200 rounded-xl p-3.5 space-y-1.5">
@@ -1506,12 +1753,16 @@ export default function AssessmentSchedulingPage() {
                         ? '-- No certified assessors found for this qualification --'
                         : `-- Select Certified Assessor (${editAssessors.length} available across province) --`}
                   </option>
+                  {!editAssessors.some((a) => a.id === editingSchedule.practitioner_id) && (
+                    <option value={editingSchedule.practitioner_id}>
+                      {editingSchedule.assessor_name} (Current)
+                    </option>
+                  )}
                   {editAssessors.map((a) => {
                     const isSelfCurrent = a.id === editingSchedule.practitioner_id && editDate === editingSchedule.assessment_date;
-                    const isBooked = a.is_booked && !isSelfCurrent;
                     return (
-                      <option key={a.id} value={a.id} disabled={isBooked}>
-                        {a.full_name} &middot; {a.company_name ? a.company_name : 'Independent Assessor'} ({a.accreditation_number}){isBooked ? ' [ALREADY BOOKED]' : isSelfCurrent ? ' (CURRENT)' : ''}
+                      <option key={a.id} value={a.id}>
+                        {a.full_name} &middot; {a.company_name ? a.company_name : 'Independent Assessor'} ({a.accreditation_number}){isSelfCurrent ? ' (CURRENT)' : ''}
                       </option>
                     );
                   })}
@@ -1555,11 +1806,11 @@ export default function AssessmentSchedulingPage() {
                 )}
               </div>
 
-              {/* Step 4: Date, Time & Candidate Capacity */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Step 4: Date of Assessment, Pax, Modality & TREP */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Assessment Date <span className="text-red-500">*</span>
+                    Date of Assessment <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="date"
@@ -1572,28 +1823,7 @@ export default function AssessmentSchedulingPage() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Time Window
-                  </label>
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="time"
-                      value={editStartTime}
-                      onChange={(e) => setEditStartTime(e.target.value)}
-                      className="w-full h-9 px-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
-                    />
-                    <span className="text-slate-400 text-xs">-</span>
-                    <input
-                      type="time"
-                      value={editEndTime}
-                      onChange={(e) => setEditEndTime(e.target.value)}
-                      className="w-full h-9 px-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Candidate Capacity <span className="text-red-500">*</span>
+                    Pax <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -1607,71 +1837,33 @@ export default function AssessmentSchedulingPage() {
                 </div>
               </div>
 
-              {/* Step 5: Session Status & Cancellation Reason */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Session Status <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value as any)}
-                    required
-                    className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:border-blue-600"
-                  >
-                    <option value="Scheduled">Scheduled</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Rescheduled">Rescheduled</option>
-                    <option value="Cancelled">Cancelled</option>
-                  </select>
-                </div>
-
-                {editStatus === 'Cancelled' ? (
-                  <div>
-                    <label className="block text-xs font-bold text-red-700 uppercase tracking-wider mb-1">
-                      Cancellation Reason <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Assessor emergency, typhoon signal"
-                      value={editCancellationReason}
-                      onChange={(e) => setEditCancellationReason(e.target.value)}
-                      required
-                      className="w-full h-9 px-3 rounded-lg border border-red-300 bg-red-50/30 text-xs text-slate-900 focus:outline-none focus:border-red-600"
-                    />
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                      Venue Notes / Room (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Workshop Lab 2, Building B"
-                      value={editNotes}
-                      onChange={(e) => setEditNotes(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Venue Notes if Cancelled */}
-              {editStatus === 'Cancelled' && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Venue Notes / Room (Optional)
+                    Modality
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Workshop Lab 2, Building B"
-                    value={editNotes}
-                    onChange={(e) => setEditNotes(e.target.value)}
+                    placeholder="e.g. Face-to-Face, WALK IN SENIOR HIGH"
+                    value={editModality}
+                    onChange={(e) => setEditModality(e.target.value)}
                     className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
                   />
                 </div>
-              )}
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    TREP (TESDA Representative)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. SHAINA A. ENICO"
+                    value={editTrep}
+                    onChange={(e) => setEditTrep(e.target.value)}
+                    className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
+                  />
+                </div>
+              </div>
 
               {/* Submit Buttons */}
               <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
@@ -1687,14 +1879,7 @@ export default function AssessmentSchedulingPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={
-                    isSavingEdit ||
-                    (selectedEditAssessorDetails?.is_booked &&
-                      !(
-                        selectedEditAssessorDetails.id === editingSchedule.practitioner_id &&
-                        editDate === editingSchedule.assessment_date
-                      ))
-                  }
+                  disabled={isSavingEdit}
                   className="px-4 py-2 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-semibold transition-colors shadow-xs"
                 >
                   {isSavingEdit ? 'Saving Changes...' : 'Save Schedule Changes'}
@@ -1704,6 +1889,10 @@ export default function AssessmentSchedulingPage() {
           </div>
         </div>
       )}
+      <CacsGoogleSheetsSyncModal
+        isOpen={isSheetsSyncOpen}
+        onClose={() => setIsSheetsSyncOpen(false)}
+      />
     </div>
   );
 }

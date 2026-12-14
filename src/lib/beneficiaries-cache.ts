@@ -1,7 +1,8 @@
 import type { BeneficiariesDatasetResponse } from './beneficiaries-utils';
 
 /**
- * Server-side Stale-While-Revalidate cache for barangay beneficiaries analytics.
+ * Server-side Stale-While-Revalidate cache for barangay beneficiaries analytics,
+ * keyed by Training Status filter (default: 'Completed').
  */
 
 interface BeneficiariesCacheEntry {
@@ -11,22 +12,30 @@ interface BeneficiariesCacheEntry {
 
 declare global {
   // eslint-disable-next-line no-var
-  var __tvetBeneficiariesCache: BeneficiariesCacheEntry | null | undefined;
+  var __tvetBeneficiariesCacheMap: Map<string, BeneficiariesCacheEntry> | undefined;
 }
 
-const FRESH_TTL_MS = 5 * 60 * 1000; // 5 minutes fresh
-const STALE_TTL_MS = 30 * 60 * 1000; // 30 minutes stale-while-revalidate
+const FRESH_TTL_MS = 15 * 1000; // 15 seconds fresh
+const STALE_TTL_MS = 5 * 60 * 1000; // 5 minutes stale-while-revalidate
 
-export function getCachedBeneficiariesWithSWR(): {
+function getStore(): Map<string, BeneficiariesCacheEntry> {
+  if (!globalThis.__tvetBeneficiariesCacheMap) {
+    globalThis.__tvetBeneficiariesCacheMap = new Map<string, BeneficiariesCacheEntry>();
+  }
+  return globalThis.__tvetBeneficiariesCacheMap;
+}
+
+export function getCachedBeneficiariesWithSWR(statusKey = 'Completed'): {
   data: BeneficiariesDatasetResponse;
   status: 'HIT' | 'STALE';
 } | null {
-  const entry = globalThis.__tvetBeneficiariesCache;
+  const store = getStore();
+  const entry = store.get(statusKey);
   if (!entry) return null;
 
   const age = Date.now() - entry.timestamp;
   if (age > STALE_TTL_MS) {
-    globalThis.__tvetBeneficiariesCache = null;
+    store.delete(statusKey);
     return null;
   }
 
@@ -36,10 +45,13 @@ export function getCachedBeneficiariesWithSWR(): {
   };
 }
 
-export function setCachedBeneficiaries(data: BeneficiariesDatasetResponse) {
-  globalThis.__tvetBeneficiariesCache = { data, timestamp: Date.now() };
+export function setCachedBeneficiaries(
+  data: BeneficiariesDatasetResponse,
+  statusKey = 'Completed'
+) {
+  getStore().set(statusKey, { data, timestamp: Date.now() });
 }
 
 export function invalidateBeneficiariesCache() {
-  globalThis.__tvetBeneficiariesCache = null;
+  getStore().clear();
 }

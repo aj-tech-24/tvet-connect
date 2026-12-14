@@ -69,6 +69,8 @@ export interface MunicipalityBeneficiarySummary {
 }
 
 export interface BeneficiariesDatasetResponse {
+  activeStatus?: string;
+  availableStatuses?: string[];
   summary: {
     totalBeneficiaries: number;
     totalBarangays: number;

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { queryDb } from '@/lib/server-db';
 import { timedJsonResponse } from '@/lib/server-timing';
+import { getCachedDirectoryWithSWR, setCachedDirectory } from '@/lib/directory-cache';
 import { enforceRateLimit } from '@/lib/security/rate-limit';
 import { requireAdminSession } from '@/lib/security/admin-auth';
 import { sanitizeOptionalString, sanitizeIsoDate, handleApiError } from '@/lib/security/sanitize';
@@ -100,86 +101,109 @@ export async function GET(request: Request) {
       );
     }
 
-    // 2. Default: Return list of all Assessment Centers and their accredited qualifications
-    const centersSql = `
-      SELECT
-        i.id,
-        i.name AS assessment_center,
-        i.address,
-        i.center_manager,
-        i.telephone
-      FROM institutions i
-      WHERE i.is_assessment_center = TRUE
-      ORDER BY i.name ASC
-    `;
+    // 2. Default: Return list of all Assessment Centers and their accredited qualifications (SWR cached)
+    const optionsCacheKey = 'admin_schedule_options_v1';
+    const fetchAndCacheDefaultOptions = async () => {
+      const centersSql = `
+        SELECT
+          i.id,
+          i.name AS assessment_center,
+          i.address,
+          i.center_manager,
+          i.telephone
+        FROM institutions i
+        WHERE i.is_assessment_center = TRUE
+        ORDER BY i.name ASC
+      `;
 
-    const qualificationsSql = `
-      SELECT
-        aca.institution_id,
-        q.id AS qualification_id,
-        q.title AS qualification_title,
-        aca.accreditation_number,
-        aca.valid_until::text,
-        CASE
-          WHEN aca.valid_until < CURRENT_DATE THEN 'Expired'
-          WHEN aca.valid_until < CURRENT_DATE + INTERVAL '30 days' THEN 'Expiring Soon'
-          ELSE 'Active'
-        END AS accreditation_status
-      FROM assessment_center_accreditations aca
-      JOIN qualifications q ON q.id = aca.qualification_id
-      ORDER BY q.title ASC
-    `;
+      const qualificationsSql = `
+        SELECT
+          aca.institution_id,
+          q.id AS qualification_id,
+          q.title AS qualification_title,
+          aca.accreditation_number,
+          aca.valid_until::text,
+          CASE
+            WHEN aca.valid_until < CURRENT_DATE THEN 'Expired'
+            WHEN aca.valid_until < CURRENT_DATE + INTERVAL '30 days' THEN 'Expiring Soon'
+            ELSE 'Active'
+          END AS accreditation_status
+        FROM assessment_center_accreditations aca
+        JOIN qualifications q ON q.id = aca.qualification_id
+        ORDER BY q.title ASC
+      `;
 
-    const allQualsSql = `
-      SELECT
-        q.id,
-        q.title,
-        s.name AS sector,
-        COUNT(DISTINCT aca.institution_id) AS center_count,
-        COUNT(DISTINCT pa.practitioner_id) AS assessor_count
-      FROM qualifications q
-      LEFT JOIN sectors s ON s.id = q.sector_id
-      LEFT JOIN assessment_center_accreditations aca ON aca.qualification_id = q.id
-      LEFT JOIN practitioner_accreditations pa ON pa.qualification_id = q.id
-      GROUP BY q.id, q.title, s.name
-      ORDER BY q.title ASC
-    `;
+      const allQualsSql = `
+        SELECT
+          q.id,
+          q.title,
+          s.name AS sector,
+          COUNT(DISTINCT aca.institution_id) AS center_count,
+          COUNT(DISTINCT pa.practitioner_id) AS assessor_count
+        FROM qualifications q
+        LEFT JOIN sectors s ON s.id = q.sector_id
+        LEFT JOIN assessment_center_accreditations aca ON aca.qualification_id = q.id
+        LEFT JOIN practitioner_accreditations pa ON pa.qualification_id = q.id
+        GROUP BY q.id, q.title, s.name
+        ORDER BY q.title ASC
+      `;
 
-    const [centers, centerQuals, allQuals] = await Promise.all([
-      queryDb(centersSql),
-      queryDb(qualificationsSql),
-      queryDb(allQualsSql),
-    ]);
+      const [centers, centerQuals, allQuals] = await Promise.all([
+        queryDb(centersSql),
+        queryDb(qualificationsSql),
+        queryDb(allQualsSql),
+      ]);
 
-    // Group qualifications by institution_id
-    const qualsByCenter: Record<string, any[]> = {};
-    centerQuals.forEach((cq) => {
-      if (!qualsByCenter[cq.institution_id]) {
-        qualsByCenter[cq.institution_id] = [];
-      }
-      qualsByCenter[cq.institution_id].push({
-        id: cq.qualification_id,
-        title: cq.qualification_title,
-        accreditation_number: cq.accreditation_number,
-        valid_until: cq.valid_until,
-        status: cq.accreditation_status,
+      // Group qualifications by institution_id
+      const qualsByCenter: Record<string, any[]> = {};
+      centerQuals.forEach((cq) => {
+        if (!qualsByCenter[cq.institution_id]) {
+          qualsByCenter[cq.institution_id] = [];
+        }
+        qualsByCenter[cq.institution_id].push({
+          id: cq.qualification_id,
+          title: cq.qualification_title,
+          accreditation_number: cq.accreditation_number,
+          valid_until: cq.valid_until,
+          status: cq.accreditation_status,
+        });
       });
-    });
 
-    const centersWithQuals = centers.map((c) => ({
-      ...c,
-      qualifications: qualsByCenter[c.id] || [],
-    }));
+      const centersWithQuals = centers.map((c) => ({
+        ...c,
+        qualifications: qualsByCenter[c.id] || [],
+      }));
 
-    return timedJsonResponse(
-      {
+      const payload = {
         success: true,
         data: {
           centers: centersWithQuals,
           allQualifications: allQuals,
         },
-      },
-      { auth_ms: 0, db_ms: 0, cache_status: 'MISS' },
+      };
+      setCachedDirectory(optionsCacheKey, payload);
+      return payload;
+    };
+
+    const cachedOptions = getCachedDirectoryWithSWR(optionsCacheKey);
+    if (cachedOptions) {
+      if (cachedOptions.status === 'STALE') {
+        fetchAndCacheDefaultOptions().catch(() => {});
+      }
+      return timedJsonResponse(
+        cachedOptions.data,
+        { auth_ms: 0, db_ms: 0, cache_status: cachedOptions.status },
+        { headers: rateHeaders }
+      );
+    }
+
+    const dbStart = performance.now();
+    const payload = await fetchAndCacheDefaultOptions();
+    const dbMs = performance.now() - dbStart;
+
+    return timedJsonResponse(
+      payload,
+      { auth_ms: 0, db_ms: dbMs, cache_status: 'MISS' },
       { headers: rateHeaders }
     );
   } catch (error) {

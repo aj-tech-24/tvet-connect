@@ -1,14 +1,19 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { queryDb } from '@/lib/server-db';
 import { timedJsonResponse } from '@/lib/server-timing';
 import { enforceRateLimit } from '@/lib/security/rate-limit';
 import { requireAdminSession } from '@/lib/security/admin-auth';
+import { invalidateSchedulesCache } from '@/lib/schedules-cache';
+import { updateCacsSheetRow } from '@/lib/cacs-sheets-sync';
+import { CACS_STATUS_OPTIONS } from '@/lib/types';
 import {
   parseSafeJsonBody,
   sanitizeUuid,
   sanitizeIsoDate,
   sanitizeNumber,
   sanitizeOptionalString,
+  sanitizeEnum,
   handleApiError,
 } from '@/lib/security/sanitize';
 
@@ -41,18 +46,25 @@ export async function GET(
         s.start_time::text AS start_time,
         s.end_time::text AS end_time,
         s.candidate_count,
+        COALESCE(s.occupied_slots, 0)::int AS occupied_slots,
+        s.is_public,
+        s.cacs_batch_code,
+        COALESCE(s.cacs_status, 'Open for Application') AS cacs_status,
+        s.assessed_count,
+        s.competent_count,
+        s.cacs_updated_at::text AS cacs_updated_at,
         s.status,
         s.venue_notes,
         s.cancellation_reason,
         s.created_by,
         s.created_at,
         s.updated_at,
-        i.name AS assessment_center,
-        i.address AS center_address,
+        COALESCE(i.name, s.center_name_raw, 'Assessment Center') AS assessment_center,
+        COALESCE(i.address, '') AS center_address,
         i.telephone AS center_telephone,
         i.center_manager,
-        q.title AS qualification_title,
-        p.full_name AS assessor_name,
+        COALESCE(q.title, s.qualification_title_raw, 'Qualification') AS qualification_title,
+        COALESCE(p.full_name, NULLIF(s.assessor_name_raw, ''), 'TBA') AS assessor_name,
         p.present_designation AS assessor_designation,
         p.company_name AS assessor_company,
         pa.accreditation_number AS assessor_accreditation_number,
@@ -60,9 +72,9 @@ export async function GET(
         aca.accreditation_number AS center_accreditation_number,
         aca.valid_until::text AS center_valid_until
       FROM assessment_schedules s
-      JOIN institutions i ON i.id = s.institution_id
-      JOIN qualifications q ON q.id = s.qualification_id
-      JOIN practitioners p ON p.id = s.practitioner_id
+      LEFT JOIN institutions i ON i.id = s.institution_id
+      LEFT JOIN qualifications q ON q.id = s.qualification_id
+      LEFT JOIN practitioners p ON p.id = s.practitioner_id
       LEFT JOIN practitioner_accreditations pa 
         ON pa.practitioner_id = s.practitioner_id AND pa.qualification_id = s.qualification_id
       LEFT JOIN assessment_center_accreditations aca 
@@ -128,11 +140,15 @@ export async function PUT(
     const current = currentRows[0];
 
     const institution_id = rawBody.institution_id !== undefined
-      ? sanitizeUuid(rawBody.institution_id, 'Assessment Center')
+      ? (rawBody.institution_id === null || rawBody.institution_id === '' || String(rawBody.institution_id).startsWith('raw:')
+          ? current.institution_id
+          : sanitizeUuid(rawBody.institution_id, 'Assessment Center'))
       : current.institution_id;
 
     const qualification_id = rawBody.qualification_id !== undefined
-      ? sanitizeUuid(rawBody.qualification_id, 'Qualification')
+      ? (rawBody.qualification_id === null || rawBody.qualification_id === ''
+          ? current.qualification_id
+          : sanitizeUuid(rawBody.qualification_id, 'Qualification'))
       : current.qualification_id;
 
     const status = rawBody.status !== undefined
@@ -152,11 +168,57 @@ export async function PUT(
       : current.end_time;
 
     const candidate_count = rawBody.candidate_count !== undefined
-      ? Math.max(1, Math.min(50, sanitizeNumber(rawBody.candidate_count, { min: 1, max: 50, fieldLabel: 'Candidate Count' }) || 10))
+      ? Math.max(1, Math.min(50, sanitizeNumber(rawBody.candidate_count, { min: 1, max: 50, fieldLabel: 'Pax' }) || 10))
       : current.candidate_count;
 
+    const modality = rawBody.modality !== undefined
+      ? (sanitizeOptionalString(rawBody.modality, 200) || null)
+      : current.modality;
+
+    const trep = rawBody.trep !== undefined
+      ? (sanitizeOptionalString(rawBody.trep, 200) || null)
+      : current.trep;
+
+    const day_name = rawBody.day_name !== undefined
+      ? (sanitizeOptionalString(rawBody.day_name, 30) || null)
+      : (rawBody.assessment_date !== undefined
+          ? new Date(`${assessment_date}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long' })
+          : current.day_name);
+
+    const occupied_slots = rawBody.occupied_slots !== undefined
+      ? Math.max(0, Math.min(candidate_count, sanitizeNumber(rawBody.occupied_slots, { min: 0, max: 50, fieldLabel: 'Occupied Slots' }) ?? 0))
+      : (current.occupied_slots ?? 0);
+
+    const is_public = rawBody.is_public !== undefined
+      ? Boolean(rawBody.is_public)
+      : (current.is_public ?? true);
+
+    const cacs_batch_code = rawBody.cacs_batch_code !== undefined
+      ? sanitizeOptionalString(rawBody.cacs_batch_code, 60)
+      : current.cacs_batch_code;
+
+    const cacs_status = rawBody.cacs_status !== undefined
+      ? sanitizeEnum(rawBody.cacs_status, CACS_STATUS_OPTIONS, current.cacs_status || 'Open for Application', 'CACS Status')
+      : (current.cacs_status || 'Open for Application');
+
+    const assessed_count = rawBody.assessed_count !== undefined
+      ? (rawBody.assessed_count === null || rawBody.assessed_count === ''
+          ? null
+          : Math.max(0, Math.min(candidate_count, sanitizeNumber(rawBody.assessed_count, { min: 0, max: 50, fieldLabel: 'Assessed Count' }) ?? 0)))
+      : current.assessed_count;
+
+    const competent_count = rawBody.competent_count !== undefined
+      ? (rawBody.competent_count === null || rawBody.competent_count === ''
+          ? null
+          : Math.max(0, Math.min(assessed_count ?? candidate_count, sanitizeNumber(rawBody.competent_count, { min: 0, max: 50, fieldLabel: 'Competent Count' }) ?? 0)))
+      : current.competent_count;
+
+    const cacsChanged = cacs_status !== current.cacs_status;
+
     const practitioner_id = rawBody.practitioner_id !== undefined
-      ? sanitizeUuid(rawBody.practitioner_id, 'Assessor')
+      ? (rawBody.practitioner_id === null || rawBody.practitioner_id === ''
+          ? null
+          : sanitizeUuid(rawBody.practitioner_id, 'Assessor'))
       : current.practitioner_id;
 
     const venue_notes = rawBody.venue_notes !== undefined
@@ -167,8 +229,12 @@ export async function PUT(
       ? sanitizeOptionalString(rawBody.cancellation_reason, 500)
       : current.cancellation_reason;
 
-    // Verify practitioner is certified if practitioner or qualification changed
-    if (practitioner_id !== current.practitioner_id || qualification_id !== current.qualification_id) {
+    // Verify practitioner is certified if practitioner or qualification changed (when both are linked)
+    if (
+      practitioner_id &&
+      qualification_id &&
+      (practitioner_id !== current.practitioner_id || qualification_id !== current.qualification_id)
+    ) {
       const assessorAccred = await queryDb(
         `WITH target_qual AS (
            SELECT id, title, LOWER(REGEXP_REPLACE(title, '[^a-zA-Z0-9]', '', 'g')) AS norm_title
@@ -201,8 +267,10 @@ export async function PUT(
       }
     }
 
-    // Check if practitioner changed or date changed -> rerun conflict check
+    // Check if practitioner changed or date changed -> warn only if booked at a DIFFERENT center
     if (
+      practitioner_id &&
+      institution_id &&
       (practitioner_id !== current.practitioner_id || assessment_date !== current.assessment_date) &&
       status !== 'Cancelled'
     ) {
@@ -213,8 +281,9 @@ export async function PUT(
          WHERE s.practitioner_id = $1 
            AND s.assessment_date = $2 
            AND s.id <> $3
+           AND s.institution_id <> $4
            AND s.status IN ('Scheduled', 'In Progress')`,
-        [practitioner_id, assessment_date, id]
+        [practitioner_id, assessment_date, id, institution_id]
       );
 
       if (conflicts.length > 0) {
@@ -241,10 +310,23 @@ export async function PUT(
          candidate_count = $8,
          venue_notes = $9,
          cancellation_reason = $10,
+         occupied_slots = $11,
+         is_public = $12,
+         cacs_batch_code = $13,
+         cacs_status = $14,
+         assessed_count = $15,
+         competent_count = $16,
+         modality = $17,
+         trep = $18,
+         day_name = $19,
+         created_by = 'admin-edited',
+         cacs_updated_at = CASE WHEN $20 THEN NOW() ELSE cacs_updated_at END,
          updated_at = NOW()
-       WHERE id = $11
-       RETURNING id, institution_id, qualification_id, practitioner_id, assessment_date::text,
-                 start_time::text, end_time::text, candidate_count, status, venue_notes, cancellation_reason, updated_at`,
+       WHERE id = $21
+       RETURNING id, institution_id, qualification_id, practitioner_id, assessment_date::text, day_name,
+                 start_time::text, end_time::text, candidate_count, modality, trep, occupied_slots, is_public,
+                 cacs_batch_code, cacs_status, assessed_count, competent_count,
+                 cacs_updated_at::text, status, venue_notes, cancellation_reason, updated_at`,
       [
         institution_id,
         qualification_id,
@@ -256,9 +338,56 @@ export async function PUT(
         candidate_count,
         venue_notes,
         cancellation_reason,
+        occupied_slots,
+        is_public,
+        cacs_batch_code || null,
+        cacs_status,
+        assessed_count,
+        competent_count,
+        modality,
+        trep,
+        day_name,
+        cacsChanged,
         id,
       ]
     );
+
+    // 2-Way Sync: Write updated schedule cells back to Google Sheets
+    let sheetSynced = false;
+    try {
+      const labelRows = await queryDb(
+        `SELECT
+           (SELECT i.name FROM institutions i WHERE i.id = $1::uuid) AS assessment_center,
+           (SELECT q.title FROM qualifications q WHERE q.id = $2::uuid) AS qualification_title,
+           (SELECT p.full_name FROM practitioners p WHERE p.id = $3::uuid) AS assessor_name`,
+        [institution_id || null, qualification_id || null, practitioner_id || null]
+      );
+      const centerLabel = labelRows[0]?.assessment_center || current.center_name_raw || '';
+      const qualLabel = labelRows[0]?.qualification_title || current.qualification_title_raw || '';
+      const assessorLabel = labelRows[0]?.assessor_name || current.assessor_name_raw || '';
+      if (centerLabel && qualLabel && (cacs_batch_code || current.cacs_batch_code)) {
+        const writeRes = await updateCacsSheetRow(cacs_batch_code || current.cacs_batch_code, {
+          assessment_date,
+          day_name:
+            day_name ||
+            new Date(`${assessment_date}T00:00:00`).toLocaleDateString('en-US', {
+              weekday: 'long',
+            }),
+          assessment_center: centerLabel,
+          qualification_title: qualLabel,
+          modality: modality || 'Face-to-Face',
+          pax: candidate_count,
+          trep: trep || '',
+          assessor_name: assessorLabel,
+        });
+        sheetSynced = writeRes.synced;
+      }
+    } catch (sheetErr) {
+      console.warn('[PUT /api/admin/schedules/[id]] Google Sheets write-back skipped:', (sheetErr as Error).message);
+    }
+
+    invalidateSchedulesCache();
+    revalidatePath('/schedules');
 
     // Audit log
     await queryDb(
@@ -282,7 +411,10 @@ export async function PUT(
       {
         success: true,
         data: updateResult[0],
-        message: 'Assessment schedule updated successfully.',
+        sheetSynced,
+        message: sheetSynced
+          ? 'Assessment schedule updated and synced to Google Sheets.'
+          : 'Assessment schedule updated successfully.',
       },
       { headers: rateHeaders }
     );
@@ -325,6 +457,9 @@ export async function DELETE(
        VALUES ($1, $2, $3, $4)`,
       [actor, 'SCHEDULE_DELETED', 'assessment_schedules', id]
     );
+
+    invalidateSchedulesCache();
+    revalidatePath('/schedules');
 
     return NextResponse.json(
       { success: true, message: 'Assessment schedule deleted successfully.' },

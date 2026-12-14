@@ -58,6 +58,9 @@ export default function Footer() {
             <Link href="/cbtvet-centers" className="hover:text-white transition-colors">
               CBTVET Centers
             </Link>
+            <Link href="/schedules" className="hover:text-white transition-colors">
+              Schedules &amp; CACS
+            </Link>
             <Link href="/industry-tvet-board" className="hover:text-white transition-colors">
               Industry TVET Board
             </Link>

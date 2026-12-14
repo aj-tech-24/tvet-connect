@@ -40,11 +40,42 @@ export function getPoolMetrics() {
   };
 }
 
+const TRANSIENT_PG_CODES = new Set(['57P01', '57P02', '57P03', '08000', '08003', '08006']);
+
+function isTransientConnectionError(err: any): boolean {
+  if (!err) return false;
+  if (err.code && TRANSIENT_PG_CODES.has(String(err.code))) return true;
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    msg.includes('connection terminated') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('timeout exceeded when trying to connect') ||
+    msg.includes('socket hang up')
+  );
+}
+
+function isReadOnlyQuery(sql: string): boolean {
+  const trimmed = sql.trimStart().toUpperCase();
+  return trimmed.startsWith('SELECT') || trimmed.startsWith('WITH');
+}
+
 export async function queryDb<T extends QueryResultRow = any>(
   text: string,
   params?: any[]
 ): Promise<T[]> {
   const p = getDbPool();
-  const res = await p.query<T>(text, params);
-  return res.rows;
+  try {
+    const res = await p.query<T>(text, params);
+    return res.rows;
+  } catch (err) {
+    // Auto-retry once on transient network/pool drops for read-only queries to improve uptime
+    if (isReadOnlyQuery(text) && isTransientConnectionError(err)) {
+      console.warn('[pg-pool] Transient read error, retrying once:', (err as Error).message);
+      await new Promise((r) => setTimeout(r, 150));
+      const retryRes = await p.query<T>(text, params);
+      return retryRes.rows;
+    }
+    throw err;
+  }
 }
