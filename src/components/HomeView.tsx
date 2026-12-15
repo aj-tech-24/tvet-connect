@@ -145,6 +145,28 @@ export default function HomeView({
 
   const heroSectionRef = useRef<HTMLElement | null>(null);
   const heroSpotlightRef = useRef<HTMLDivElement | null>(null);
+  const spotlightStateRef = useRef({
+    active: false,
+    initialized: false,
+    targetX: 0,
+    targetY: 0,
+    currentX: 0,
+    currentY: 0,
+    trailX: 0,
+    trailY: 0,
+    radius: 250,
+    rafId: 0,
+  });
+
+  useEffect(() => {
+    const state = spotlightStateRef.current;
+    return () => {
+      if (state.rafId) {
+        cancelAnimationFrame(state.rafId);
+        state.rafId = 0;
+      }
+    };
+  }, []);
 
   // Parallax fade & translation for full-viewport hero exit
   const { scrollY } = useScroll();
@@ -214,19 +236,83 @@ export default function HomeView({
     return LGU_METADATA.filter((lgu) => lgu.district === districtFilter);
   }, [districtFilter]);
 
+  const runSpotlightLoop = () => {
+    const state = spotlightStateRef.current;
+    const el = heroSpotlightRef.current;
+    if (!el) {
+      state.rafId = 0;
+      return;
+    }
+
+    const prevX = state.currentX;
+    const prevY = state.currentY;
+    state.currentX += (state.targetX - state.currentX) * 0.14;
+    state.currentY += (state.targetY - state.currentY) * 0.14;
+    state.trailX += (state.currentX - state.trailX) * 0.08;
+    state.trailY += (state.currentY - state.trailY) * 0.08;
+
+    const speed = Math.hypot(state.currentX - prevX, state.currentY - prevY);
+    const targetRadius = state.active ? 250 + Math.min(speed * 2.2, 85) : 140;
+    state.radius += (targetRadius - state.radius) * 0.1;
+
+    const primaryR = Math.round(state.radius);
+    const trailR = Math.round(state.radius * 0.82);
+
+    const mask = [
+      `radial-gradient(${primaryR}px circle at ${state.currentX.toFixed(1)}px ${state.currentY.toFixed(1)}px, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.72) 48%, transparent 100%)`,
+      `radial-gradient(${trailR}px circle at ${state.trailX.toFixed(1)}px ${state.trailY.toFixed(1)}px, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.4) 52%, transparent 100%)`,
+    ].join(', ');
+
+    el.style.setProperty('mask-image', mask);
+    el.style.setProperty('-webkit-mask-image', mask);
+
+    const settled =
+      Math.hypot(state.targetX - state.currentX, state.targetY - state.currentY) < 0.3 &&
+      Math.hypot(state.currentX - state.trailX, state.currentY - state.trailY) < 0.3 &&
+      Math.abs(targetRadius - state.radius) < 0.5;
+
+    if (!settled) {
+      state.rafId = requestAnimationFrame(runSpotlightLoop);
+    } else {
+      state.rafId = 0;
+    }
+  };
+
   const handleHeroPointerMove = (e: React.PointerEvent<HTMLElement>) => {
     if (prefersReducedMotion || !heroSectionRef.current || !heroSpotlightRef.current)
       return;
     const rect = heroSectionRef.current.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    const state = spotlightStateRef.current;
+
+    if (!state.initialized || !state.active) {
+      state.currentX = x;
+      state.currentY = y;
+      state.trailX = x;
+      state.trailY = y;
+      state.radius = 180;
+      state.initialized = true;
+    }
+
+    state.active = true;
+    state.targetX = x;
+    state.targetY = y;
     heroSpotlightRef.current.style.opacity = '1';
-    heroSpotlightRef.current.style.background = `radial-gradient(540px circle at ${x}px ${y}px, rgba(29, 78, 216, 0.08), rgba(14, 165, 233, 0.02) 45%, transparent 75%)`;
+
+    if (!state.rafId) {
+      state.rafId = requestAnimationFrame(runSpotlightLoop);
+    }
   };
 
   const handleHeroPointerLeave = () => {
+    const state = spotlightStateRef.current;
+    state.active = false;
     if (heroSpotlightRef.current) {
       heroSpotlightRef.current.style.opacity = '0';
+    }
+    if (!state.rafId && state.initialized) {
+      state.rafId = requestAnimationFrame(runSpotlightLoop);
     }
   };
 
@@ -254,27 +340,28 @@ export default function HomeView({
         onPointerLeave={handleHeroPointerLeave}
         className="relative w-full bg-[#F8FAFC] border-b border-slate-200/90 overflow-hidden min-h-[calc(100vh-3.5rem)] sm:min-h-[calc(100vh-4rem)] lg:min-h-[calc(100dvh-4rem)] lg:h-[calc(100dvh-4rem)] flex flex-col justify-start lg:justify-between"
       >
-        {/* Subtle Architectural Grid Pattern */}
+        {/* Hero Background Image (Softly Frosted Base) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            backgroundImage: `
-              linear-gradient(to right, rgba(15, 23, 42, 0.04) 1px, transparent 1px),
-              linear-gradient(to bottom, rgba(15, 23, 42, 0.04) 1px, transparent 1px)
-            `,
-            backgroundSize: '48px 48px',
-            maskImage:
-              'radial-gradient(ellipse 90% 85% at 50% 45%, #000 35%, transparent 100%)',
-            WebkitMaskImage:
-              'radial-gradient(ellipse 90% 85% at 50% 45%, #000 35%, transparent 100%)',
-          }}
+          className="pointer-events-none absolute inset-0 -scale-x-100 bg-cover bg-center lg:bg-right bg-no-repeat blur-[1.5px]"
+          style={{ backgroundImage: "url('/home-bg.jpg')" }}
         />
+        {/* Soft Readability Wash */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/85 via-white/55 to-white/25 lg:from-white/75 lg:via-white/40 lg:to-white/15"
+        />
+        {/* Cursor Reveal Layer: Sharp, Clear Background at Pointer */}
         <div
           ref={heroSpotlightRef}
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500"
-        />
+        >
+          <div
+            className="absolute inset-0 -scale-x-100 bg-cover bg-center lg:bg-right bg-no-repeat"
+            style={{ backgroundImage: "url('/home-bg.jpg')" }}
+          />
+        </div>
 
         {/* Hero Main Content Area */}
         <motion.div
@@ -285,7 +372,7 @@ export default function HomeView({
             {/* TIER 2 — LEFT (6 cols): Headline & Command Search */}
             <div className="lg:col-span-6 space-y-5 sm:space-y-6">
               <div className="space-y-3">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/[0.05] border border-slate-200/90 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-700">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 backdrop-blur-sm border border-slate-200/90 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-700 shadow-2xs">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#1D4ED8]" />
                   <span>Provincial TVET Registry</span>
                 </div>
@@ -435,7 +522,7 @@ export default function HomeView({
               onMouseLeave={() => setIsTickerPaused(false)}
               className="lg:col-span-6"
             >
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-lg shadow-slate-900/[0.04] overflow-hidden transition-all duration-300">
+              <div className="bg-white/92 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-lg shadow-slate-900/[0.08] overflow-hidden transition-all duration-300">
                 {/* 30% Secondary: Deep Slate / Navy Header Bar for Visual Contrast & Hierarchy */}
                 <div className="px-5 py-3.5 bg-[#0F172A] text-white flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -664,7 +751,7 @@ export default function HomeView({
             type="button"
             onClick={scrollToDirectory}
             aria-label="Explore TVET Directory"
-            className="group inline-flex flex-col items-center gap-1 text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-500 hover:text-[#1D4ED8] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded-md px-3 py-1 cursor-pointer"
+            className="group inline-flex flex-col items-center gap-1 text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-700 hover:text-[#1D4ED8] bg-white/75 backdrop-blur-sm border border-slate-200/80 shadow-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded-full px-4 py-1.5 cursor-pointer"
           >
             <span>Explore Directory</span>
             <motion.div
@@ -687,9 +774,20 @@ export default function HomeView({
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.15 }}
         transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-        className="scroll-mt-20 w-full bg-white py-10 sm:py-14 lg:py-16"
+        className="relative overflow-hidden scroll-mt-20 w-full bg-white py-10 sm:py-14 lg:py-16"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Provincial Coverage Background Image */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
+          style={{ backgroundImage: "url('/coverage-bg.jpg')" }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/50 via-white/25 to-white/50"
+        />
+
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Section Heading */}
           <div className="mb-6 sm:mb-8">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#1D4ED8] mb-1.5">
@@ -716,7 +814,7 @@ export default function HomeView({
                 </h3>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden shadow-xs">
+              <div className="rounded-xl border border-slate-200/90 bg-white/90 backdrop-blur-sm divide-y divide-slate-100 overflow-hidden shadow-xs">
                 {SECTORS_LIST.map((sector, idx) => {
                   const count = sectorCounts[sector] ?? 0;
                   const widthPct = Math.max(8, Math.round((count / maxSectorCount) * 100));
@@ -787,7 +885,7 @@ export default function HomeView({
                     <Link
                       key={lgu.name}
                       href={`/assessment-centers?municipality=${encodeURIComponent(lgu.name)}`}
-                      className="flex items-center justify-between px-4 py-3 rounded-xl border border-slate-200 bg-white hover:border-blue-600/40 hover:bg-blue-50/20 transition-all group"
+                      className="flex items-center justify-between px-4 py-3 rounded-xl border border-slate-200/90 bg-white/90 backdrop-blur-sm hover:border-blue-600/40 hover:bg-white transition-all group"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <MaterialIcon
@@ -829,9 +927,20 @@ export default function HomeView({
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.1 }}
         transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-        className="scroll-mt-16 w-full border-t border-slate-200/90 bg-[#F8FAFC] py-10 sm:py-14 lg:py-16"
+        className="relative overflow-hidden scroll-mt-16 w-full border-t border-slate-200/90 bg-[#F8FAFC] py-10 sm:py-14 lg:py-16"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Beneficiaries Reach Background Image */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
+          style={{ backgroundImage: "url('/reach-bg.jpg')" }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/45 via-white/20 to-white/45"
+        />
+
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <HomeBeneficiariesCharts initialData={initialBeneficiaries} />
         </div>
       </motion.section>
