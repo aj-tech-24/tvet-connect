@@ -27,6 +27,7 @@ import {
   type DirectoryInitialDataset,
 } from '@/lib/directory-data';
 import type { BeneficiariesDatasetResponse } from '@/lib/beneficiaries-utils';
+import type { ScholarshipEgaceDataset } from '@/lib/scholarship-egace-utils';
 import { matchesMunicipalityFilter } from '@/lib/dpa-mask';
 
 type DistrictFilter = 'all' | '1st' | '2nd';
@@ -93,6 +94,27 @@ const HomeBeneficiariesCharts = dynamic(
   }
 );
 
+const HomeScholarshipEgace = dynamic(
+  () => import('@/components/HomeScholarshipEgace'),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-28 rounded-lg border border-slate-300 bg-[#E4EBF3] animate-pulse"
+            />
+          ))}
+        </div>
+        <div className="h-72 rounded-lg border border-slate-300 bg-[#E4EBF3] animate-pulse" />
+        <div className="h-80 rounded-lg border border-slate-300 bg-[#E4EBF3] animate-pulse" />
+      </div>
+    ),
+  }
+);
+
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 function AnimatedCount({
@@ -135,9 +157,11 @@ function AnimatedCount({
 export default function HomeView({
   initialData,
   initialBeneficiaries = null,
+  initialScholarshipEgace = null,
 }: {
   initialData?: DirectoryInitialDataset;
   initialBeneficiaries?: BeneficiariesDatasetResponse | null;
+  initialScholarshipEgace?: ScholarshipEgaceDataset | null;
 }) {
   const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
@@ -1109,6 +1133,20 @@ export default function HomeView({
             selectedMunicipality={activeReachMunicipality}
             onSelectMunicipality={setActiveReachMunicipality}
           />
+        </div>
+      </motion.section>
+
+      {/* 4. SCHOLARSHIP EGACE ACCOMPLISHMENT */}
+      <motion.section
+        id="scholarship-egace"
+        initial={prefersReducedMotion ? undefined : { opacity: 0, y: 24 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.08 }}
+        transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
+        className="relative scroll-mt-16 w-full border-t border-slate-300/80 bg-[#E9EEF5] py-10 sm:py-14 lg:py-16"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <HomeScholarshipEgace initialData={initialScholarshipEgace} />
         </div>
       </motion.section>
     </div>

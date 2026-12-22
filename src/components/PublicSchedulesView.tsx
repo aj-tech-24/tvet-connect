@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import MaterialIcon from '@/components/MaterialIcon';
 import PageHeader from '@/components/common/PageHeader';
-import ResponsiveDrawer from '@/components/common/ResponsiveDrawer';
+import CenteredModal from '@/components/common/CenteredModal';
+import SchedulesCalendarView from '@/components/SchedulesCalendarView';
 import { formatReadableDate } from '@/lib/date-utils';
 import { DAVSUR_MUNICIPALITIES, SECTORS_LIST } from '@/lib/directory-data';
 import type {
@@ -14,7 +15,12 @@ import type {
   PublicScheduleSummary,
   PublicTrainingSchedule,
 } from '@/lib/types';
-import { MOTION_EASE } from '@/components/common/MotionPrimitives';
+import {
+  MOTION_EASE,
+  SpringSegmentedToggle,
+} from '@/components/common/MotionPrimitives';
+
+type ScheduleViewMode = 'centers' | 'calendar';
 
 interface PublicSchedulesViewProps {
   initialAssessmentSchedules: PublicAssessmentSchedule[];
@@ -107,7 +113,10 @@ export default function PublicSchedulesView({
   const searchParams = useSearchParams();
 
   const initialCenter = searchParams.get('center') || 'all';
+  const initialViewMode: ScheduleViewMode =
+    searchParams.get('view') === 'calendar' ? 'calendar' : 'centers';
 
+  const [viewMode, setViewMode] = useState<ScheduleViewMode>(initialViewMode);
   const [search, setSearch] = useState('');
   const [selectedMunicipality, setSelectedMunicipality] = useState('all');
   const [selectedSector, setSelectedSector] = useState('all');
@@ -116,7 +125,14 @@ export default function PublicSchedulesView({
   const [activeModalCenterId, setActiveModalCenterId] = useState<string | null>(
     initialCenter !== 'all' ? initialCenter : null
   );
+  const [activeModalCenterName, setActiveModalCenterName] = useState<string | null>(null);
   const [modalSearch, setModalSearch] = useState('');
+
+  // Keep viewMode aligned if URL query changes externally (e.g. browser back/forward)
+  useEffect(() => {
+    const paramView = searchParams.get('view');
+    setViewMode(paramView === 'calendar' ? 'calendar' : 'centers');
+  }, [searchParams]);
 
   // Real-time refresh every 30s so edits in Google Sheets appear automatically
   useEffect(() => {
@@ -126,10 +142,23 @@ export default function PublicSchedulesView({
     return () => clearInterval(timer);
   }, [router]);
 
+  const handleViewModeChange = (next: ScheduleViewMode) => {
+    setViewMode(next);
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === 'calendar') {
+      params.set('view', 'calendar');
+    } else {
+      params.delete('view');
+    }
+    const qs = params.toString();
+    router.replace(qs ? `/schedules?${qs}` : '/schedules', { scroll: false });
+  };
+
   // URL-synced center schedule drawer handlers
-  const openCenterDrawer = (centerId: string) => {
+  const openCenterDrawer = (centerId: string, centerName?: string) => {
     setModalSearch('');
     setActiveModalCenterId(centerId);
+    setActiveModalCenterName(centerName ?? null);
     const params = new URLSearchParams(searchParams.toString());
     params.set('center', centerId);
     router.replace(`/schedules?${params.toString()}`, { scroll: false });
@@ -137,6 +166,7 @@ export default function PublicSchedulesView({
 
   const closeCenterDrawer = () => {
     setActiveModalCenterId(null);
+    setActiveModalCenterName(null);
     setModalSearch('');
     const params = new URLSearchParams(searchParams.toString());
     if (params.has('center')) {
@@ -245,10 +275,19 @@ export default function PublicSchedulesView({
     return groups;
   }, [filteredAssessments]);
 
-  const activeModalGroup = useMemo(
-    () => centerGroups.find((g) => g.institution_id === activeModalCenterId) || null,
-    [centerGroups, activeModalCenterId]
-  );
+  const activeModalGroup = useMemo(() => {
+    if (!activeModalCenterId && !activeModalCenterName) return null;
+    const byId = centerGroups.find((g) => g.institution_id === activeModalCenterId);
+    if (byId) return byId;
+    if (activeModalCenterName) {
+      const targetKey = activeModalCenterName.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const byName = centerGroups.find(
+        (g) => g.assessment_center.toLowerCase().replace(/[^a-z0-9]/g, '') === targetKey
+      );
+      if (byName) return byName;
+    }
+    return null;
+  }, [centerGroups, activeModalCenterId, activeModalCenterName]);
 
   const modalFilteredSchedules = useMemo(() => {
     if (!activeModalGroup) return [];
@@ -268,6 +307,13 @@ export default function PublicSchedulesView({
     setSelectedCenterId('all');
   };
 
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    selectedMunicipality !== 'all' ||
+    selectedSector !== 'all' ||
+    selectedModality !== 'all' ||
+    selectedCenterId !== 'all';
+
   return (
     <div className="min-h-screen bg-[#E9EEF5] text-[#0F172A] pb-16">
       {/* 1. Unified Page Header */}
@@ -276,7 +322,7 @@ export default function PublicSchedulesView({
         eyebrowIcon="fact_check"
         title="Assessment Schedules"
         count={centerGroups.length}
-        subtitle="Select an accredited Assessment Center below to view its live competency assessment schedules across Davao del Sur."
+        subtitle="Browse accredited Assessment Centers or switch to Calendar View to inspect assessments by date across Davao del Sur."
         rightSlot={
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-950/70 text-emerald-300 border border-emerald-700/60 text-[11px] font-semibold">
@@ -304,7 +350,7 @@ export default function PublicSchedulesView({
       {/* 2. Sticky Filter Utility Bar */}
       <div className="sticky top-14 sm:top-16 z-20 w-full bg-[#E4EBF3]/95 backdrop-blur-sm border-b border-slate-300/90">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 space-y-2.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr] gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_0.9fr_auto] gap-2.5 items-center">
             <div className="relative">
               <MaterialIcon
                 name="search"
@@ -360,13 +406,23 @@ export default function PublicSchedulesView({
                 </option>
               ))}
             </select>
+
+            <div className="flex items-center justify-start sm:justify-end sm:col-span-2 lg:col-span-1">
+              <SpringSegmentedToggle<ScheduleViewMode>
+                layoutId="schedules-view-mode"
+                ariaLabel="Switch schedules layout view"
+                options={[
+                  { id: 'centers', label: 'Centers' },
+                  { id: 'calendar', label: 'Calendar' },
+                ]}
+                value={viewMode}
+                onChange={handleViewModeChange}
+                size="sm"
+              />
+            </div>
           </div>
 
-          {(search ||
-            selectedMunicipality !== 'all' ||
-            selectedSector !== 'all' ||
-            selectedModality !== 'all' ||
-            selectedCenterId !== 'all') && (
+          {hasActiveFilters && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap">
                 <AnimatePresence mode="popLayout">
@@ -471,9 +527,16 @@ export default function PublicSchedulesView({
         </div>
       </div>
 
-      {/* 3. ASSESSMENT CENTERS GRID */}
+      {/* 3. CENTERS GRID OR INTERACTIVE CALENDAR VIEW */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-4">
-        {centerGroups.length === 0 ? (
+        {viewMode === 'calendar' ? (
+          <SchedulesCalendarView
+            schedules={filteredAssessments}
+            onOpenCenterDrawer={openCenterDrawer}
+            onClearFilters={clearFilters}
+            hasActiveFilters={hasActiveFilters}
+          />
+        ) : centerGroups.length === 0 ? (
           <div className="bg-[#F8FAFC] border border-slate-300/90 rounded-lg p-12 text-center space-y-2">
             <MaterialIcon name="domain" className="w-8 h-8 text-slate-300 mx-auto" />
             <h2 className="font-display text-base font-bold text-[#0F172A]">
@@ -628,34 +691,34 @@ export default function PublicSchedulesView({
         )}
       </section>
 
-      {/* 4. URL-SYNCED SLIDE-OVER CENTER SCHEDULES DRAWER */}
+      {/* 4. URL-SYNCED CENTER SCHEDULES MODAL */}
       <AnimatePresence>
         {activeModalGroup && (
-          <ResponsiveDrawer
+          <CenteredModal
             key={activeModalGroup.institution_id}
             onClose={closeCenterDrawer}
-            maxWidthClass="md:max-w-3xl"
+            maxWidthClass="max-w-6xl"
             ariaLabelledBy="center-schedules-modal-title"
           >
-            {/* Drawer Header */}
-            <div className="bg-[#0F172A] text-white px-5 py-4 flex items-start justify-between gap-4 shrink-0">
+            {/* Modal Header */}
+            <div className="bg-[#0F172A] text-[#F8FAFC] px-5 py-4 flex items-start justify-between gap-4 shrink-0">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-blue-300 text-[11px] font-semibold">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-blue-300 text-[11px] font-semibold">
                     <MaterialIcon name="location_on" className="w-3 h-3" />
                     <span>{activeModalGroup.municipality}</span>
                   </span>
-                  <span className="px-2 py-0.5 rounded-md bg-[#1D4ED8] text-white text-[11px] font-mono font-semibold tabular-nums">
+                  <span className="px-2 py-0.5 rounded bg-[#1D4ED8] text-[#F8FAFC] text-[11px] font-mono font-semibold tabular-nums">
                     {activeModalGroup.totalBatches} Batch
                     {activeModalGroup.totalBatches === 1 ? '' : 'es'}
                   </span>
-                  <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 text-[11px] font-mono font-semibold tabular-nums">
+                  <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-200 text-[11px] font-mono font-semibold tabular-nums">
                     {activeModalGroup.totalPax} Pax
                   </span>
                 </div>
                 <h2
                   id="center-schedules-modal-title"
-                  className="font-display text-lg sm:text-xl font-bold text-white mt-1.5 leading-snug"
+                  className="font-display text-lg sm:text-xl font-bold text-[#F8FAFC] mt-1.5 leading-snug"
                 >
                   {activeModalGroup.assessment_center}
                 </h2>
@@ -669,7 +732,7 @@ export default function PublicSchedulesView({
               <button
                 type="button"
                 onClick={closeCenterDrawer}
-                aria-label="Close center schedules drawer"
+                aria-label="Close center schedules modal"
                 className="w-8 h-8 rounded bg-[#1E293B] border border-slate-700 hover:bg-slate-700 text-slate-200 hover:text-[#F8FAFC] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               >
                 <MaterialIcon name="close" className="w-4 h-4" />
@@ -762,7 +825,7 @@ export default function PublicSchedulesView({
               </span>
               <span>RA 10173 Compliant &middot; Confirm slots directly with center</span>
             </div>
-          </ResponsiveDrawer>
+          </CenteredModal>
         )}
       </AnimatePresence>
     </div>
