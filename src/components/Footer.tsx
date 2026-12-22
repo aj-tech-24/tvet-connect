@@ -78,7 +78,7 @@ export default function Footer() {
 
         <div className="border-t border-slate-800 mt-6 pt-5 flex flex-col sm:flex-row justify-between items-center text-[11px] text-slate-400 gap-3">
           <span>
-            &copy; {new Date().getFullYear()} TVET-<span style={{ color: "#D71313" }}>Connect</span> DavSur &middot; Davao del Sur, Philippines
+            &copy; {new Date().getFullYear()} TVET-<span style={{ color: "#D71313" }}>Connect</span> DavSur &middot; Created by <strong className="font-semibold text-slate-200">Arvin Joy M. Pangalo</strong> &middot; All Rights Reserved
           </span>
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
             <Link href="/privacy" className="hover:text-white transition-colors">

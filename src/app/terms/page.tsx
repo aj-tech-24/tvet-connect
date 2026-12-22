@@ -128,8 +128,18 @@ export default function TermsConditionsPage() {
           5. Intellectual Property &amp; Attribution
         </h2>
         <p>
-          The TVET-Connect DavSur interface, layout, charts, and software code are maintained by its
-          project contributors. Interactive street map data is provided by{' '}
+          The TVET-Connect DavSur source code, user interface and experience (UI/UX) design,
+          analytics visualizations, database architecture, and original creative assets are the
+          exclusive intellectual property of <strong>Arvin Joy M. Pangalo</strong> (&copy; 2026
+          Arvin Joy M. Pangalo. All Rights Reserved.), protected under{' '}
+          <strong>Republic Act No. 8293 (Intellectual Property Code of the Philippines)</strong> and
+          applicable international copyright treaties. No portion of the platform code or original
+          design may be copied, reproduced, modified, redistributed, or commercially exploited
+          without prior written permission from the copyright holder.
+        </p>
+        <p>
+          Third-party open-source packages remain governed by their respective licenses. Interactive
+          street map data is provided by{' '}
           <a
             href="https://www.openstreetmap.org/copyright"
             target="_blank"
@@ -138,8 +148,9 @@ export default function TermsConditionsPage() {
           >
             OpenStreetMap contributors
           </a>{' '}
-          under the Open Database License (ODbL). All third-party institution names and official
-          trademarks remain the property of their respective owners.
+          under the Open Database License (ODbL). Public institutional records, third-party
+          institution names, official seals, and trademarks remain the property of their respective
+          owners.
         </p>
       </section>
 

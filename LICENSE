@@ -1,21 +1,79 @@
-MIT License
+PROPRIETARY SOFTWARE LICENSE — ALL RIGHTS RESERVED
+Project: TVET-Connect DavSur
 
-Copyright (c) 2026 Arvin Joy M. Pangalo
+Copyright (c) 2026 Arvin Joy M. Pangalo. All Rights Reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. OWNERSHIP AND SCOPE
+This software, including its original source code, user interface and user
+experience (UI/UX) designs, React/Next.js components, analytics and data
+visualizations, API architecture, database schemas, automation scripts,
+documentation, and custom visual assets (collectively, the "Software"), is
+the exclusive intellectual property of Arvin Joy M. Pangalo (the "Copyright
+Holder").
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+The Software is protected by copyright and related intellectual property laws,
+including Republic Act No. 8293 (Intellectual Property Code of the Philippines)
+and applicable international copyright treaties, including the Berne Convention.
 
+2. RESERVATION OF RIGHTS AND RESTRICTIONS
+Except as expressly authorized in a separate written agreement signed by the
+Copyright Holder, NO permission or license is granted to any person or entity
+to:
+  (a) copy, reproduce, mirror, clone, or archive the Software in whole or in
+      part;
+  (b) modify, adapt, translate, reverse-engineer, or create derivative works
+      based on the Software;
+  (c) publish, distribute, transmit, display, redistribute, or make the
+      Software publicly available in source or compiled form;
+  (d) sublicense, rent, lease, transfer, rebrand, or commercially exploit or
+      sell the Software or any substantial portion thereof; or
+  (e) remove, obscure, alter, or falsify any copyright, authorship, license,
+      or attribution notice contained in the Software.
+
+All rights not expressly granted in this License are strictly reserved by the
+Copyright Holder.
+
+3. LIMITED AUTHORIZED ACCESS
+Viewing or accessing this repository or a deployed instance of the Software
+through an authorized channel is strictly limited to its intended viewing or
+evaluation purpose. Such access does not transfer ownership or grant any
+implied right or license to reuse, redistribute, deploy, or create derivative
+works from the Software without prior written authorization from the Copyright
+Holder.
+
+4. THIRD-PARTY SOFTWARE, MAP DATA, AND PUBLIC RECORDS
+This License applies solely to original works created by the Copyright Holder
+and expressly excludes:
+  (a) Third-party open-source packages and libraries used by the Software
+      (including, without limitation, Next.js, React, TypeScript, Tailwind CSS,
+      Framer Motion, Recharts, Leaflet, TanStack Query, and Lucide Icons),
+      which remain subject to their respective open-source licenses;
+  (b) Interactive street map tiles and geographic data provided by
+      OpenStreetMap contributors under the Open Database License (ODbL); and
+  (c) Public government or institutional records, registry listings,
+      schedules, official names, logos, seals, and third-party trademarks,
+      which remain the property of their respective owners.
+
+TVET-Connect DavSur is an independent directory platform and is not an official
+publication or product of TESDA or any government agency.
+
+5. DISCLAIMER OF WARRANTY AND LIMITATION OF LIABILITY
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+FITNESS FOR A PARTICULAR PURPOSE, ACCURACY, AND NONINFRINGEMENT.
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, LOSS OF
+DATA, PROFITS, OR BUSINESS INTERRUPTION) ARISING OUT OF OR IN CONNECTION WITH
+THE USE, INABILITY TO USE, OR UNAUTHORIZED USE OF THE SOFTWARE.
+
+6. GOVERNING LAW AND LICENSING INQUIRIES
+This License shall be governed by and construed in accordance with the laws of
+the Republic of the Philippines.
+
+For written permission, commercial licensing, partnership, or copyright
+inquiries, please contact:
+  Author / Copyright Holder: Arvin Joy M. Pangalo
+  Email: arvinjoypangalo@gmail.com
+  Location: Davao del Sur, Philippines

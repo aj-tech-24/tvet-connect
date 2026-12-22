@@ -29,7 +29,9 @@ export const metadata: Metadata = {
     'TVET Trainers',
     'TESDA Accredited Qualifications',
   ],
-  authors: [{ name: 'TVET-Connect DavSur Contributors' }],
+  authors: [{ name: 'Arvin Joy M. Pangalo' }],
+  creator: 'Arvin Joy M. Pangalo',
+  publisher: 'Arvin Joy M. Pangalo',
   openGraph: {
     title: 'TVET-Connect DavSur | Independent Davao del Sur TVET Directory',
     description:
