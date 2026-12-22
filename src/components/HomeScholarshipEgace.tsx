@@ -184,19 +184,25 @@ export default function HomeScholarshipEgace({
   const [selectedProgram, setSelectedProgram] = useState<string>('overall');
   const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('headcount');
 
-  const { data, isLoading, isError } = useQuery<ScholarshipEgaceDataset | null>({
-    queryKey: ['pub-scholarship-egace'],
-    queryFn: async () => {
-      const res = await fetch('/api/scholarship-egace');
-      if (!res.ok) throw new Error('Failed to load Scholarship EGACE dataset');
-      const json = await res.json();
-      if (!json?.success || !json?.data) return null;
-      return json.data as ScholarshipEgaceDataset;
-    },
-    initialData: initialData ?? undefined,
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
-  });
+  const { data, isLoading, isFetching, error, refetch } =
+    useQuery<ScholarshipEgaceDataset | null>({
+      queryKey: ['pub-scholarship-egace'],
+      queryFn: async () => {
+        const res = await fetch('/api/scholarship-egace');
+        const json = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(
+            (typeof json?.error === 'string' && json.error) ||
+              'Failed to load Scholarship EGACE dataset'
+          );
+        }
+        if (!json?.success || !json?.data) return null;
+        return json.data as ScholarshipEgaceDataset;
+      },
+      initialData: initialData ?? undefined,
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
+    });
 
   const activeRow = useMemo<ScholarshipEgaceRow | null>(() => {
     if (!data) return null;
@@ -261,22 +267,37 @@ export default function HomeScholarshipEgace({
     );
   }
 
-  if (!data || !activeRow || isError) {
+  if (!data || !activeRow) {
+    const diagnosticMessage =
+      error instanceof Error && error.message
+        ? error.message
+        : 'Unable to load live physical accomplishment records from the consolidated sheet right now. Please try refreshing the page shortly.';
+
     return (
-      <div className="rounded-lg border border-slate-300/90 bg-[#F8FAFC] p-6 sm:p-8 flex items-start gap-3">
-        <MaterialIcon
-          name="error_outline"
-          className="w-5 h-5 text-amber-600 shrink-0 mt-0.5"
-        />
-        <div>
-          <h3 className="font-display text-base font-bold text-slate-900">
-            Scholarship EGACE Data Unavailable
-          </h3>
-          <p className="mt-1 text-xs sm:text-sm text-slate-600">
-            Unable to load live physical accomplishment records from the consolidated
-            sheet right now. Please try refreshing the page shortly.
-          </p>
+      <div className="rounded-lg border border-slate-300/90 bg-[#F8FAFC] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <div className="flex items-start gap-3 min-w-0">
+          <MaterialIcon
+            name="error_outline"
+            className="w-5 h-5 text-amber-600 shrink-0 mt-0.5"
+          />
+          <div className="min-w-0">
+            <h3 className="font-display text-base font-bold text-slate-900">
+              Scholarship EGACE Data Unavailable
+            </h3>
+            <p className="mt-1 text-xs sm:text-sm text-slate-600 break-words">
+              {diagnosticMessage}
+            </p>
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          disabled={isFetching}
+          className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-60 text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer shrink-0 active:scale-[0.98]"
+        >
+          <MaterialIcon name="restart_alt" className="w-4 h-4" />
+          <span>{isFetching ? 'Retrying...' : 'Retry'}</span>
+        </button>
       </div>
     );
   }

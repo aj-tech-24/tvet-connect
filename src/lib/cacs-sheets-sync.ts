@@ -142,7 +142,13 @@ export async function getGoogleAccessToken(
     return cached.token;
   }
 
-  const privateKey = privateKeyRaw.replace(/\\n/g, '\n');
+  const privateKey = privateKeyRaw
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/\\\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .trim();
   const now = Math.floor(Date.now() / 1000);
   const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const payload = base64UrlEncode(

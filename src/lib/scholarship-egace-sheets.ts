@@ -26,6 +26,23 @@ interface BatchGetResponse {
   }>;
 }
 
+export type ScholarshipEgaceErrorCode =
+  | 'MISSING_ENV'
+  | 'INVALID_SPREADSHEET_ID'
+  | 'AUTH_ERROR'
+  | 'SHEETS_403'
+  | 'SHEETS_404'
+  | 'SHEETS_400'
+  | 'SHEETS_ERROR';
+
+export interface ScholarshipEgaceFetchResult {
+  data: ScholarshipEgaceDataset | null;
+  code?: ScholarshipEgaceErrorCode;
+  error?: string;
+}
+
+const SPREADSHEET_ID_REGEX = /^[a-zA-Z0-9-_]{20,80}$/;
+
 const SHEET_ERROR_TOKENS = new Set([
   '#DIV/0!',
   '#N/A',
@@ -39,11 +56,37 @@ const SHEET_ERROR_TOKENS = new Set([
   '--',
 ]);
 
-let inFlightPromise: Promise<ScholarshipEgaceDataset | null> | null = null;
+let inFlightPromise: Promise<ScholarshipEgaceFetchResult> | null = null;
 
 function cleanEnvValue(raw: string | undefined): string {
   if (!raw) return '';
   return raw.trim().replace(/^["']|["']$/g, '').trim();
+}
+
+function normalizeSpreadsheetId(raw: string | undefined): string {
+  const cleaned = cleanEnvValue(raw);
+  if (!cleaned) return '';
+  const urlMatch = cleaned.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  return urlMatch ? urlMatch[1] : cleaned;
+}
+
+function normalizeSheetTab(raw: string | undefined): string {
+  const cleaned = cleanEnvValue(raw);
+  if (!cleaned) return 'Consolidated';
+  const beforeBang = cleaned.includes('!') ? cleaned.split('!')[0] : cleaned;
+  const tab = beforeBang.trim().replace(/^['"]|['"]$/g, '').trim();
+  return tab || 'Consolidated';
+}
+
+function normalizePrivateKey(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/\\\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .trim();
 }
 
 function parseCount(raw: unknown): number {
@@ -115,25 +158,62 @@ function buildRow(
   };
 }
 
-async function fetchScholarshipEgaceFromSheets(): Promise<ScholarshipEgaceDataset | null> {
-  const spreadsheetId = cleanEnvValue(
+async function fetchScholarshipEgaceFromSheets(): Promise<ScholarshipEgaceFetchResult> {
+  const spreadsheetId = normalizeSpreadsheetId(
     process.env.GOOGLE_SHEETS_SCHOLARSHIP_EGACE_SPREADSHEET_ID
   );
-  const sheetTab =
-    cleanEnvValue(process.env.GOOGLE_SHEETS_SCHOLARSHIP_EGACE_RANGE) ||
-    'Consolidated';
+  const sheetTab = normalizeSheetTab(
+    process.env.GOOGLE_SHEETS_SCHOLARSHIP_EGACE_RANGE
+  );
   const clientEmail = cleanEnvValue(process.env.GOOGLE_SHEETS_CLIENT_EMAIL);
-  const privateKey = cleanEnvValue(process.env.GOOGLE_SHEETS_PRIVATE_KEY);
+  const privateKey = normalizePrivateKey(process.env.GOOGLE_SHEETS_PRIVATE_KEY);
 
-  if (!spreadsheetId || !clientEmail || !privateKey) {
-    console.warn(
-      '[scholarship-egace] Missing required Google Sheets environment variables.'
-    );
-    return null;
+  const missingVars: string[] = [];
+  if (!spreadsheetId) {
+    missingVars.push('GOOGLE_SHEETS_SCHOLARSHIP_EGACE_SPREADSHEET_ID');
+  }
+  if (!clientEmail) {
+    missingVars.push('GOOGLE_SHEETS_CLIENT_EMAIL');
+  }
+  if (!privateKey) {
+    missingVars.push('GOOGLE_SHEETS_PRIVATE_KEY');
+  }
+
+  if (missingVars.length > 0) {
+    const message = `Missing server environment variable(s): ${missingVars.join(', ')}. Add them to your deployment environment and redeploy/restart the server.`;
+    console.warn(`[scholarship-egace] ${message}`);
+    return {
+      data: null,
+      code: 'MISSING_ENV',
+      error: message,
+    };
+  }
+
+  if (!SPREADSHEET_ID_REGEX.test(spreadsheetId)) {
+    const message =
+      'Invalid GOOGLE_SHEETS_SCHOLARSHIP_EGACE_SPREADSHEET_ID format.';
+    console.warn(`[scholarship-egace] ${message}`);
+    return {
+      data: null,
+      code: 'INVALID_SPREADSHEET_ID',
+      error: message,
+    };
+  }
+
+  let accessToken: string;
+  try {
+    accessToken = await getGoogleAccessToken(clientEmail, privateKey);
+  } catch (error) {
+    console.error('[scholarship-egace] Google Service Account auth failed:', error);
+    return {
+      data: null,
+      code: 'AUTH_ERROR',
+      error:
+        'Google Service Account authentication failed. Verify GOOGLE_SHEETS_CLIENT_EMAIL and GOOGLE_SHEETS_PRIVATE_KEY (including newline formatting) and redeploy.',
+    };
   }
 
   try {
-    const accessToken = await getGoogleAccessToken(clientEmail, privateKey);
     const tabPrefix = `'${sheetTab.replace(/'/g, "''")}'`;
 
     const ranges = [
@@ -165,7 +245,36 @@ async function fetchScholarshipEgaceFromSheets(): Promise<ScholarshipEgaceDatase
       console.error(
         `[scholarship-egace] Sheets batchGet failed (${res.status}): ${errText.slice(0, 300)}`
       );
-      return null;
+
+      if (res.status === 403) {
+        return {
+          data: null,
+          code: 'SHEETS_403',
+          error:
+            'Google Sheets permission denied (403). Share the spreadsheet with the configured Service Account as Viewer and retry.',
+        };
+      }
+      if (res.status === 404) {
+        return {
+          data: null,
+          code: 'SHEETS_404',
+          error:
+            'Spreadsheet not found (404). Verify GOOGLE_SHEETS_SCHOLARSHIP_EGACE_SPREADSHEET_ID and redeploy.',
+        };
+      }
+      if (res.status === 400) {
+        return {
+          data: null,
+          code: 'SHEETS_400',
+          error: `Sheet range request failed (400). Verify the tab "${sheetTab}" exists in the spreadsheet.`,
+        };
+      }
+
+      return {
+        data: null,
+        code: 'SHEETS_ERROR',
+        error: `Google Sheets request failed (HTTP ${res.status}). Please retry shortly.`,
+      };
     }
 
     const payload = (await res.json()) as BatchGetResponse;
@@ -206,14 +315,19 @@ async function fetchScholarshipEgaceFromSheets(): Promise<ScholarshipEgaceDatase
     };
 
     setCachedScholarshipEgace(dataset);
-    return dataset;
+    return { data: dataset };
   } catch (error) {
     console.error('[scholarship-egace] Failed to fetch sheet data:', error);
-    return null;
+    return {
+      data: null,
+      code: 'SHEETS_ERROR',
+      error:
+        'Unable to reach Google Sheets right now. Please try refreshing shortly.',
+    };
   }
 }
 
-function getOrStartFetch(): Promise<ScholarshipEgaceDataset | null> {
+function getOrStartFetch(): Promise<ScholarshipEgaceFetchResult> {
   if (!inFlightPromise) {
     inFlightPromise = fetchScholarshipEgaceFromSheets().finally(() => {
       inFlightPromise = null;
@@ -222,18 +336,25 @@ function getOrStartFetch(): Promise<ScholarshipEgaceDataset | null> {
   return inFlightPromise;
 }
 
-export async function getPublicScholarshipEgace(
+export async function getPublicScholarshipEgaceResult(
   fresh = false
-): Promise<ScholarshipEgaceDataset | null> {
+): Promise<ScholarshipEgaceFetchResult> {
   if (!fresh) {
     const cached = getCachedScholarshipEgaceWithSWR();
     if (cached) {
       if (cached.status === 'STALE') {
         void getOrStartFetch();
       }
-      return cached.data;
+      return { data: cached.data };
     }
   }
 
   return getOrStartFetch();
+}
+
+export async function getPublicScholarshipEgace(
+  fresh = false
+): Promise<ScholarshipEgaceDataset | null> {
+  const result = await getPublicScholarshipEgaceResult(fresh);
+  return result.data;
 }
