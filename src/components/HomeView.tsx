@@ -30,6 +30,13 @@ import type { BeneficiariesDatasetResponse } from '@/lib/beneficiaries-utils';
 import { matchesMunicipalityFilter } from '@/lib/dpa-mask';
 
 type DistrictFilter = 'all' | '1st' | '2nd';
+type FigureTier = 'none' | 'low' | 'normal';
+
+function getFigureTier(value: number, maxVal: number, absLowCutoff: number): FigureTier {
+  if (value <= 0) return 'none';
+  if (value <= absLowCutoff || (maxVal > 0 && value / maxVal < 0.2)) return 'low';
+  return 'normal';
+}
 
 const QUICK_SEARCH_CHIPS = [
   'SMAW NC II',
@@ -76,11 +83,11 @@ const HomeBeneficiariesCharts = dynamic(
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="h-24 rounded-xl border border-slate-200 bg-slate-50 animate-pulse"
+              className="h-24 rounded-lg border border-slate-300 bg-[#E4EBF3] animate-pulse"
             />
           ))}
         </div>
-        <div className="h-80 rounded-xl border border-slate-200 bg-slate-50 animate-pulse" />
+        <div className="h-80 rounded-lg border border-slate-300 bg-[#E4EBF3] animate-pulse" />
       </div>
     ),
   }
@@ -138,6 +145,7 @@ export default function HomeView({
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearchQuery = useDebounce(searchQuery, 180);
   const [selectedMunicipality, setSelectedMunicipality] = useState('all');
+  const [activeReachMunicipality, setActiveReachMunicipality] = useState('all');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [districtFilter, setDistrictFilter] = useState<DistrictFilter>('all');
   const [spotlightIndex, setSpotlightIndex] = useState(0);
@@ -230,6 +238,11 @@ export default function HomeView({
     const vals = Object.values(sectorCounts);
     return Math.max(1, ...vals);
   }, [sectorCounts]);
+
+  const maxMunicipalityCount = useMemo(() => {
+    const vals = Object.values(municipalityCounts);
+    return Math.max(1, ...vals);
+  }, [municipalityCounts]);
 
   const visibleLgus = useMemo(() => {
     if (districtFilter === 'all') return LGU_METADATA;
@@ -332,13 +345,13 @@ export default function HomeView({
   };
 
   return (
-    <div className="w-full bg-white overflow-x-clip">
+    <div className="w-full bg-[#E9EEF5] overflow-x-clip">
       {/* 1. FULL-VIEWPORT HERO + METRICS-FIRST REGISTRY SHOWCASE */}
       <section
         ref={heroSectionRef}
         onPointerMove={handleHeroPointerMove}
         onPointerLeave={handleHeroPointerLeave}
-        className="relative w-full bg-[#F8FAFC] border-b border-slate-200/90 overflow-hidden min-h-[calc(100vh-3.5rem)] sm:min-h-[calc(100vh-4rem)] lg:min-h-[calc(100dvh-4rem)] lg:h-[calc(100dvh-4rem)] flex flex-col justify-start lg:justify-between"
+        className="relative w-full bg-[#E9EEF5] border-b border-slate-300/80 overflow-hidden min-h-[calc(100vh-3.5rem)] sm:min-h-[calc(100vh-4rem)] lg:min-h-[calc(100dvh-4rem)] lg:h-[calc(100dvh-4rem)] flex flex-col justify-start lg:justify-between"
       >
         {/* Hero Background Image (Softly Frosted Base) */}
         <div
@@ -349,7 +362,7 @@ export default function HomeView({
         {/* Soft Readability Wash */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/85 via-white/55 to-white/25 lg:from-white/75 lg:via-white/40 lg:to-white/15"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#E9EEF5]/92 via-[#E9EEF5]/72 to-[#E9EEF5]/25 lg:from-[#E9EEF5]/90 lg:via-[#E9EEF5]/60 lg:to-[#E9EEF5]/15"
         />
         {/* Cursor Reveal Layer: Sharp, Clear Background at Pointer */}
         <div
@@ -372,8 +385,8 @@ export default function HomeView({
             {/* TIER 2 — LEFT (6 cols): Headline & Command Search */}
             <div className="lg:col-span-6 space-y-5 sm:space-y-6">
               <div className="space-y-3">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 backdrop-blur-sm border border-slate-200/90 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-700 shadow-2xs">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#1D4ED8]" />
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded bg-[#0F172A] border border-slate-800 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#F8FAFC] shadow-2xs">
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
                   <span>Provincial TVET Registry</span>
                 </div>
                 <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] xl:text-[3rem] font-extrabold tracking-tight text-slate-950 leading-[1.12]">
@@ -388,9 +401,9 @@ export default function HomeView({
               <div className="relative">
                 <form
                   onSubmit={handleSearchSubmit}
-                  className={`w-full bg-white rounded-xl border transition-all duration-200 flex flex-col sm:flex-row items-stretch overflow-hidden ${isSearchFocused
+                  className={`w-full bg-[#F8FAFC] rounded-md border transition-all duration-200 flex flex-col sm:flex-row items-stretch overflow-hidden ${isSearchFocused
                     ? 'border-[#1D4ED8] ring-4 ring-[#1D4ED8]/10 shadow-md shadow-slate-900/5'
-                    : 'border-slate-300/90 shadow-xs hover:border-slate-400'
+                    : 'border-slate-300 shadow-xs hover:border-slate-400'
                     }`}
                 >
                   <div className="flex-1 flex items-center px-3 sm:px-3.5 min-w-0">
@@ -461,7 +474,7 @@ export default function HomeView({
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 4 }}
                       transition={{ duration: 0.15, ease: EASE_OUT_EXPO }}
-                      className="absolute left-0 right-0 top-full mt-2 z-30 bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden"
+                      className="absolute left-0 right-0 top-full mt-2 z-30 bg-[#F8FAFC] rounded-md border border-slate-300 shadow-xl overflow-hidden"
                     >
                       {instantMatches.length === 0 ? (
                         <div className="px-4 py-4 text-xs text-slate-500 text-center">
@@ -501,13 +514,13 @@ export default function HomeView({
                 <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                   Popular Qualifications
                 </div>
-                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 py-0.5 flex-nowrap sm:flex-wrap">
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-pl-1 -mx-1 px-1 py-0.5 flex-nowrap sm:flex-wrap">
                   {QUICK_SEARCH_CHIPS.map((chip) => (
                     <button
                       key={chip}
                       type="button"
                       onClick={() => router.push(`/assessment-centers?q=${encodeURIComponent(chip)}`)}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#1D4ED8]/50 hover:bg-blue-50/40 hover:text-[#1D4ED8] text-xs font-medium text-slate-700 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] whitespace-nowrap shrink-0 sm:shrink"
+                      className="px-3 py-1.5 rounded border border-slate-300/90 bg-[#F8FAFC] hover:border-[#0F172A] hover:bg-[#0F172A] hover:text-[#F8FAFC] text-xs font-medium text-slate-800 transition-all active:scale-[0.98] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] whitespace-nowrap shrink-0 sm:shrink snap-start"
                     >
                       {chip}
                     </button>
@@ -522,16 +535,16 @@ export default function HomeView({
               onMouseLeave={() => setIsTickerPaused(false)}
               className="lg:col-span-6"
             >
-              <div className="bg-white/92 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-lg shadow-slate-900/[0.08] overflow-hidden transition-all duration-300">
+              <div className="bg-[#F8FAFC] rounded-lg border border-slate-300/90 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.14)] overflow-hidden transition-all duration-300">
                 {/* 30% Secondary: Deep Slate / Navy Header Bar for Visual Contrast & Hierarchy */}
-                <div className="px-5 py-3.5 bg-[#0F172A] text-white flex items-center justify-between">
+                <div className="px-5 py-3.5 bg-[#0F172A] text-[#F8FAFC] flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <MaterialIcon name="analytics" className="w-4 h-4 text-blue-400 shrink-0" />
-                    <span className="font-display text-sm font-bold tracking-tight text-white">
+                    <MaterialIcon name="analytics" className="w-4 h-4 text-sky-400 shrink-0" />
+                    <span className="font-display text-sm font-bold tracking-tight text-[#F8FAFC]">
                       Registry Summary
                     </span>
                   </div>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 text-white border border-white/15 font-mono text-xs font-semibold">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1E293B] text-[#F8FAFC] border border-slate-700 font-mono text-xs font-semibold">
                     <AnimatedCount value={counts.all} durationMs={900} />
                     <span className="text-slate-300 font-sans font-medium">records</span>
                   </div>
@@ -589,7 +602,7 @@ export default function HomeView({
                       <span className="text-3xl sm:text-4xl xl:text-5xl font-bold font-mono text-slate-950 group-hover:text-[#1D4ED8] transition-colors leading-none tracking-tight">
                         <AnimatedCount value={counts.trainingCenters} durationMs={900} />
                       </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-[#E4EBF3] text-slate-800 border border-slate-300/80">
                         <AnimatedCount value={counts.programs} durationMs={900} />
                         <span className="font-sans">courses</span>
                       </span>
@@ -666,7 +679,7 @@ export default function HomeView({
                 </div>
 
                 {/* Compact Verified Spotlight Ticker */}
-                <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-slate-50/60">
+                <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-[#EEF3F9]">
                   <div className="min-h-[42px] flex items-center">
                     <AnimatePresence mode="wait">
                       {currentSpotlight ? (
@@ -729,9 +742,9 @@ export default function HomeView({
                             className="py-1 focus-visible:outline-none cursor-pointer"
                           >
                             <span
-                              className={`h-1 rounded-full transition-all block ${isCurrent
-                                ? 'w-5 bg-[#1D4ED8]'
-                                : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                              className={`h-1 rounded-sm transition-all block ${isCurrent
+                                ? 'w-5 bg-[#0F172A]'
+                                : 'w-1.5 bg-slate-400/70 hover:bg-slate-500'
                                 }`}
                             />
                           </button>
@@ -751,7 +764,7 @@ export default function HomeView({
             type="button"
             onClick={scrollToDirectory}
             aria-label="Explore TVET Directory"
-            className="group inline-flex flex-col items-center gap-1 text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-700 hover:text-[#1D4ED8] bg-white/75 backdrop-blur-sm border border-slate-200/80 shadow-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded-full px-4 py-1.5 cursor-pointer"
+            className="group inline-flex flex-col items-center gap-1 text-[11px] font-semibold tracking-[0.12em] uppercase text-[#F8FAFC] hover:text-sky-300 bg-[#0F172A] hover:bg-[#1E293B] border border-slate-700 shadow-xs transition-all active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] rounded px-3.5 py-1.5 cursor-pointer"
           >
             <span>Explore Directory</span>
             <motion.div
@@ -774,32 +787,51 @@ export default function HomeView({
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.15 }}
         transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-        className="relative overflow-hidden scroll-mt-20 w-full bg-white py-10 sm:py-14 lg:py-16"
+        className="relative overflow-hidden scroll-mt-20 w-full bg-[#E9EEF5] border-t border-slate-300/70 py-10 sm:py-14 lg:py-16"
       >
-        {/* Provincial Coverage Background Image */}
+        {/* Provincial Coverage Background Image (Subdued Periphery Motif) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
-          style={{ backgroundImage: "url('/coverage-bg.jpg')" }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/50 via-white/25 to-white/50"
+          className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat opacity-25"
+          style={{
+            backgroundImage: "url('/coverage-bg.jpg')",
+            maskImage:
+              'linear-gradient(to left, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.25) 55%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(to left, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.25) 55%, transparent 100%)',
+          }}
         />
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Section Heading */}
-          <div className="mb-6 sm:mb-8">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#1D4ED8] mb-1.5">
-              <MaterialIcon name="domain" className="w-4 h-4" />
-              <span>Provincial TVET Coverage</span>
+          <div className="mb-6 sm:mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#1D4ED8] mb-1.5">
+                <MaterialIcon name="domain" className="w-4 h-4" />
+                <span>Provincial TVET Coverage</span>
+              </div>
+              <h2 className="font-display text-2xl sm:text-[1.65rem] font-bold tracking-tight text-slate-950">
+                TVET Sectors &amp; Municipalities Across Davao del Sur
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed max-w-2xl">
+                Explore accredited assessment centers, training programs, and practitioners by industry sector or LGU across Digos City and all 9 municipalities.
+              </p>
             </div>
-            <h2 className="font-display text-2xl sm:text-[1.65rem] font-bold tracking-tight text-slate-950">
-              TVET Sectors &amp; Municipalities Across Davao del Sur
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed max-w-2xl">
-              Explore accredited assessment centers, training programs, and practitioners by industry sector or LGU across Digos City and all 9 municipalities.
-            </p>
+
+            <div className="inline-flex flex-wrap items-center gap-3 px-3 py-1.5 rounded bg-[#F8FAFC] border border-slate-300/80 text-[11px] font-medium text-slate-700 shrink-0 self-start sm:self-auto">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#1D4ED8]" />
+                <span>Active / High</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                <span>Low</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-rose-600" />
+                <span>None (0)</span>
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
@@ -814,40 +846,78 @@ export default function HomeView({
                 </h3>
               </div>
 
-              <div className="rounded-xl border border-slate-200/90 bg-white/90 backdrop-blur-sm divide-y divide-slate-100 overflow-hidden shadow-xs">
+              <div className="rounded-lg border border-slate-300/90 bg-[#F8FAFC] overflow-hidden shadow-2xs">
+                <div className="px-4 py-2.5 bg-[#0F172A] text-[#F8FAFC] flex items-center justify-between text-xs font-semibold">
+                  <span>Industry Sector</span>
+                  <span className="font-mono text-[11px] text-slate-300">Entries</span>
+                </div>
+                <div className="divide-y divide-slate-200/80">
                 {SECTORS_LIST.map((sector, idx) => {
                   const count = sectorCounts[sector] ?? 0;
-                  const widthPct = Math.max(8, Math.round((count / maxSectorCount) * 100));
+                  const tier = getFigureTier(count, maxSectorCount, 2);
+                  const widthPct =
+                    count <= 0 ? 0 : Math.max(8, Math.round((count / maxSectorCount) * 100));
                   const sectorIcon = SECTOR_ICONS[sector];
 
                   return (
                     <Link
                       key={sector}
                       href={`/assessment-centers?sector=${encodeURIComponent(sector)}`}
-                      className="block px-4 py-3 hover:bg-slate-50/90 transition-colors group"
+                      className={`block px-4 py-3 transition-colors group ${
+                        tier === 'none'
+                          ? 'hover:bg-rose-50/40'
+                          : tier === 'low'
+                            ? 'hover:bg-amber-50/40'
+                            : 'hover:bg-[#EEF3F9]'
+                      }`}
                     >
                       <div className="flex items-center justify-between text-xs mb-1.5">
                         <span className="inline-flex items-center gap-2 font-semibold text-slate-800 group-hover:text-[#1D4ED8] transition-colors">
                           <MaterialIcon
                             name={sectorIcon}
-                            className="w-4 h-4 text-slate-400 group-hover:text-[#1D4ED8] transition-colors shrink-0"
+                            className={`w-4 h-4 transition-colors shrink-0 ${
+                              tier === 'none'
+                                ? 'text-rose-600'
+                                : tier === 'low'
+                                  ? 'text-amber-600'
+                                  : 'text-slate-500 group-hover:text-[#1D4ED8]'
+                            }`}
                           />
                           <span>{sector}</span>
                         </span>
-                        <span className="font-mono text-xs text-slate-500 tabular-nums">
+                        <span
+                          className={`font-mono text-xs tabular-nums ${
+                            tier === 'none'
+                              ? 'px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-300 font-semibold'
+                              : tier === 'low'
+                                ? 'px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-300 font-semibold'
+                                : 'text-slate-700 font-semibold'
+                          }`}
+                        >
                           {count.toLocaleString()}
                         </span>
                       </div>
-                      <AnimatedProgressBar
-                        percent={widthPct}
-                        delay={idx * 0.04}
-                        heightClass="h-1.5"
-                        trackClass="bg-slate-100"
-                        fillClass="bg-[#1D4ED8]/85 group-hover:bg-[#1D4ED8]"
-                      />
+                      {tier === 'none' ? (
+                        <div className="h-1.5 w-full bg-rose-100 rounded-sm overflow-hidden">
+                          <div className="w-2 h-full bg-rose-600" />
+                        </div>
+                      ) : (
+                        <AnimatedProgressBar
+                          percent={widthPct}
+                          delay={idx * 0.04}
+                          heightClass="h-1.5"
+                          trackClass={tier === 'low' ? 'bg-amber-100/80' : 'bg-[#E4EBF3]'}
+                          fillClass={
+                            tier === 'low'
+                              ? 'bg-amber-500 group-hover:bg-amber-600'
+                              : 'bg-[#1D4ED8]/90 group-hover:bg-[#0F172A]'
+                          }
+                        />
+                      )}
                     </Link>
                   );
                 })}
+                </div>
               </div>
             </div>
 
@@ -869,7 +939,6 @@ export default function HomeView({
                   value={districtFilter}
                   onChange={setDistrictFilter}
                   size="sm"
-                  className="bg-white"
                   options={[
                     { id: 'all', label: 'All' },
                     { id: '1st', label: '1st District' },
@@ -881,18 +950,48 @@ export default function HomeView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {visibleLgus.map((lgu) => {
                   const count = municipalityCounts[lgu.name] ?? 0;
+                  const tier = getFigureTier(count, maxMunicipalityCount, 3);
+                  const isSelected = activeReachMunicipality === lgu.name;
                   return (
-                    <Link
+                    <button
                       key={lgu.name}
-                      href={`/assessment-centers?municipality=${encodeURIComponent(lgu.name)}`}
-                      className="flex items-center justify-between px-4 py-3 rounded-xl border border-slate-200/90 bg-white/90 backdrop-blur-sm hover:border-blue-600/40 hover:bg-white transition-all group"
+                      type="button"
+                      onClick={() =>
+                        setActiveReachMunicipality((prev) =>
+                          prev === lgu.name ? 'all' : lgu.name
+                        )
+                      }
+                      aria-pressed={isSelected}
+                      className={`w-full text-left flex items-center justify-between px-4 py-3 rounded-lg border transition-all active:scale-[0.98] cursor-pointer group ${
+                        isSelected
+                          ? 'border-[#1D4ED8] bg-blue-50/70 ring-1 ring-[#1D4ED8]/20 shadow-xs'
+                          : tier === 'none'
+                            ? 'border-slate-300/90 border-l-[3px] border-l-rose-600 bg-[#F8FAFC] hover:bg-rose-50/40 hover:shadow-xs'
+                            : tier === 'low'
+                              ? 'border-slate-300/90 border-l-[3px] border-l-amber-500 bg-[#F8FAFC] hover:bg-amber-50/40 hover:shadow-xs'
+                              : 'border-slate-300/90 bg-[#F8FAFC] hover:border-[#0F172A]/60 hover:bg-[#EEF3F9] hover:shadow-xs'
+                      }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <MaterialIcon
                           name="location_on"
-                          className="w-4 h-4 text-slate-400 group-hover:text-[#1D4ED8] transition-colors shrink-0"
+                          className={`w-4 h-4 transition-colors shrink-0 ${
+                            isSelected
+                              ? 'text-[#1D4ED8]'
+                              : tier === 'none'
+                                ? 'text-rose-600'
+                                : tier === 'low'
+                                  ? 'text-amber-600'
+                                  : 'text-slate-400 group-hover:text-[#1D4ED8]'
+                          }`}
                         />
-                        <span className="font-semibold text-sm text-slate-900 group-hover:text-[#1D4ED8] transition-colors truncate">
+                        <span
+                          className={`font-semibold text-sm transition-colors truncate ${
+                            isSelected
+                              ? 'text-[#1D4ED8]'
+                              : 'text-slate-900 group-hover:text-[#1D4ED8]'
+                          }`}
+                        >
                           {lgu.name}
                         </span>
                         {lgu.name === 'Digos City' && (
@@ -903,18 +1002,80 @@ export default function HomeView({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono text-xs font-semibold text-slate-700 bg-slate-100 group-hover:bg-blue-100/70 group-hover:text-[#1D4ED8] px-2 py-0.5 rounded tabular-nums transition-colors">
+                        <span
+                          className={`font-mono text-xs font-semibold px-2 py-0.5 rounded tabular-nums transition-colors ${
+                            isSelected
+                              ? 'bg-[#1D4ED8] text-[#F8FAFC]'
+                              : tier === 'none'
+                                ? 'bg-rose-50 text-rose-700 border border-rose-300'
+                                : tier === 'low'
+                                  ? 'bg-amber-50 text-amber-800 border border-amber-300'
+                                  : 'text-slate-800 bg-[#E4EBF3] group-hover:bg-[#0F172A] group-hover:text-[#F8FAFC]'
+                          }`}
+                        >
                           {count.toLocaleString()}
                         </span>
                         <MaterialIcon
-                          name="arrow_forward"
-                          className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#1D4ED8] group-hover:translate-x-0.5 transition-all"
+                          name="check"
+                          className={`w-3.5 h-3.5 transition-opacity ${
+                            isSelected ? 'text-[#1D4ED8] opacity-100' : 'opacity-0'
+                          }`}
                         />
                       </div>
-                    </Link>
+                    </button>
                   );
                 })}
               </div>
+
+              <AnimatePresence>
+                {activeReachMunicipality !== 'all' && (
+                  <motion.div
+                    key="lgu-cross-filter-bar"
+                    initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                    transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                    className="bg-[#0F172A] text-[#F8FAFC] border border-slate-800 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm text-xs"
+                  >
+                    <div className="flex items-center gap-2 text-slate-200 min-w-0">
+                      <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
+                      <span className="truncate">
+                        Reach charts below filtered to{' '}
+                        <strong className="text-[#F8FAFC]">{activeReachMunicipality}</strong>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          document
+                            .getElementById('beneficiaries-trained')
+                            ?.scrollIntoView({ behavior: 'smooth' })
+                        }
+                        className="px-2.5 py-1 rounded bg-[#1E293B] hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <span>Inspect Reach</span>
+                        <MaterialIcon name="expand_more" className="w-3.5 h-3.5" />
+                      </button>
+                      <Link
+                        href={`/assessment-centers?municipality=${encodeURIComponent(activeReachMunicipality)}`}
+                        className="px-2.5 py-1 rounded bg-[#1D4ED8] hover:bg-[#1E40AF] text-[#F8FAFC] font-semibold inline-flex items-center gap-1 transition-colors"
+                      >
+                        <span>Open Directory</span>
+                        <MaterialIcon name="arrow_forward" className="w-3.5 h-3.5" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setActiveReachMunicipality('all')}
+                        className="px-2 py-1 rounded text-slate-300 hover:text-[#F8FAFC] font-medium cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         </div>
@@ -927,21 +1088,27 @@ export default function HomeView({
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.1 }}
         transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-        className="relative overflow-hidden scroll-mt-16 w-full border-t border-slate-200/90 bg-[#F8FAFC] py-10 sm:py-14 lg:py-16"
+        className="relative overflow-hidden scroll-mt-16 w-full border-t border-slate-300/80 bg-[#E3EAF3] py-10 sm:py-14 lg:py-16"
       >
-        {/* Beneficiaries Reach Background Image */}
+        {/* Beneficiaries Reach Background Image (Subdued Periphery Motif) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat"
-          style={{ backgroundImage: "url('/reach-bg.jpg')" }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/45 via-white/20 to-white/45"
+          className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat opacity-25"
+          style={{
+            backgroundImage: "url('/reach-bg.jpg')",
+            maskImage:
+              'linear-gradient(to left, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.25) 55%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(to left, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.25) 55%, transparent 100%)',
+          }}
         />
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <HomeBeneficiariesCharts initialData={initialBeneficiaries} />
+          <HomeBeneficiariesCharts
+            initialData={initialBeneficiaries}
+            selectedMunicipality={activeReachMunicipality}
+            onSelectMunicipality={setActiveReachMunicipality}
+          />
         </div>
       </motion.section>
     </div>

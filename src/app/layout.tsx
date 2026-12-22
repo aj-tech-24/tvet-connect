@@ -60,7 +60,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       </head>
-      <body className="flex flex-col min-h-screen bg-[#FFFFFF] font-sans antialiased text-[#0F172A] selection:bg-blue-100 selection:text-[#1D4ED8]">
+      <body className="flex flex-col min-h-screen bg-[#E9EEF5] font-sans antialiased text-[#0F172A] selection:bg-blue-100 selection:text-[#1D4ED8]">
         <FontPreloader />
         <QueryProvider>
           <Navbar />

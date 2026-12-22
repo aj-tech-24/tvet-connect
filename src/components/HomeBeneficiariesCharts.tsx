@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
@@ -29,6 +29,7 @@ import {
   StaggerItem,
 } from '@/components/common/MotionPrimitives';
 import type { BeneficiariesDatasetResponse } from '@/lib/beneficiaries-utils';
+import { normalizeMunicipalityKey } from '@/lib/dpa-mask';
 
 type DonutMode = 'coverage' | 'municipality';
 
@@ -36,7 +37,7 @@ function BeneficiariesTooltip({ active, payload, label }: any) {
   if (!active || !payload || payload.length === 0) return null;
   const item = payload[0]?.payload;
   return (
-    <div className="bg-[#0F172A] text-white px-3.5 py-2.5 rounded-xl shadow-xl text-xs border border-slate-700/80 max-w-xs">
+    <div className="bg-[#0F172A] text-[#F8FAFC] px-3.5 py-2.5 rounded-md shadow-xl text-xs border border-slate-700/80 max-w-xs">
       <p className="font-semibold text-slate-100 mb-1.5">
         {label || item?.municipality || item?.name}
       </p>
@@ -95,18 +96,38 @@ const renderActiveDonutShape = (props: any) => {
 
 export default function HomeBeneficiariesCharts({
   initialData = null,
+  selectedMunicipality: controlledMunicipality,
+  onSelectMunicipality,
 }: {
   initialData?: BeneficiariesDatasetResponse | null;
+  selectedMunicipality?: string;
+  onSelectMunicipality?: (muni: string) => void;
 }) {
   const prefersReducedMotion = useReducedMotion();
   const [selectedStatus, setSelectedStatus] = useState<string>(
     initialData?.activeStatus || 'Completed'
   );
-  const [selectedMunicipality, setSelectedMunicipality] = useState<string>('all');
+  const [internalMunicipality, setInternalMunicipality] = useState<string>('all');
+  const selectedMunicipality = controlledMunicipality ?? internalMunicipality;
+  const setSelectedMunicipality = (next: string | ((prev: string) => string)) => {
+    const resolved = typeof next === 'function' ? next(selectedMunicipality) : next;
+    if (onSelectMunicipality) {
+      onSelectMunicipality(resolved);
+    } else {
+      setInternalMunicipality(resolved);
+    }
+  };
   const [donutMode, setDonutMode] = useState<DonutMode>('municipality');
   const [activeDonutIdx, setActiveDonutIdx] = useState<number | null>(null);
   const [showAllInLgu, setShowAllInLgu] = useState<boolean>(false);
   const [showZeroOnly, setShowZeroOnly] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (selectedMunicipality !== 'all') {
+      setShowAllInLgu(true);
+      setShowZeroOnly(false);
+    }
+  }, [selectedMunicipality]);
 
   const {
     data: dataset,
@@ -170,7 +191,7 @@ export default function HomeBeneficiariesCharts({
       centerLabel: 'Barangays',
       items: [
         { name: 'With Trained Beneficiaries', value: reached, color: '#1D4ED8' },
-        { name: '0 Beneficiaries Recorded', value: unreached, color: '#CBD5E1' },
+        { name: '0 Beneficiaries Recorded', value: unreached, color: '#DC2626' },
       ].filter((i) => i.value > 0),
     };
   }, [dataset, donutMode]);
@@ -180,16 +201,27 @@ export default function HomeBeneficiariesCharts({
       ? donutSeries.items[activeDonutIdx]
       : null;
 
+  const selectedMuniKey =
+    selectedMunicipality === 'all'
+      ? ''
+      : normalizeMunicipalityKey(selectedMunicipality);
+
   const selectedMuniMeta = useMemo(() => {
-    if (selectedMunicipality === 'all' || !dataset) return null;
-    return dataset.byMunicipality.find((m) => m.municipality === selectedMunicipality) || null;
-  }, [dataset, selectedMunicipality]);
+    if (!selectedMuniKey || !dataset) return null;
+    return (
+      dataset.byMunicipality.find(
+        (m) => normalizeMunicipalityKey(m.municipality) === selectedMuniKey
+      ) || null
+    );
+  }, [dataset, selectedMuniKey]);
 
   const barangayRows = useMemo(() => {
     if (!dataset?.barangays) return [];
     let filtered = dataset.barangays;
-    if (selectedMunicipality !== 'all') {
-      filtered = filtered.filter((b) => b.municipality === selectedMunicipality);
+    if (selectedMuniKey) {
+      filtered = filtered.filter(
+        (b) => normalizeMunicipalityKey(b.municipality) === selectedMuniKey
+      );
     }
     if (showZeroOnly) {
       filtered = filtered.filter((b) => b.beneficiariesTrained === 0);
@@ -224,13 +256,13 @@ export default function HomeBeneficiariesCharts({
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="h-28 rounded-xl border border-slate-200 bg-white animate-pulse"
+              className="h-28 rounded-lg border border-slate-300 bg-[#F8FAFC] animate-pulse"
             />
           ))}
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 h-80 rounded-xl border border-slate-200 bg-white animate-pulse" />
-          <div className="lg:col-span-5 h-80 rounded-xl border border-slate-200 bg-white animate-pulse" />
+          <div className="lg:col-span-7 h-80 rounded-lg border border-slate-300 bg-[#F8FAFC] animate-pulse" />
+          <div className="lg:col-span-5 h-80 rounded-lg border border-slate-300 bg-[#F8FAFC] animate-pulse" />
         </div>
       </div>
     );
@@ -238,7 +270,7 @@ export default function HomeBeneficiariesCharts({
 
   if (isError || !dataset || dataset.summary.totalBarangays === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
+      <div className="rounded-lg border border-dashed border-slate-400 bg-[#F8FAFC] p-8 text-center">
         <MaterialIcon name="analytics" className="w-7 h-7 text-slate-400 mx-auto mb-2" />
         <p className="text-sm font-semibold text-slate-700">
           Beneficiaries analytics dataset is not populated yet.
@@ -269,49 +301,62 @@ export default function HomeBeneficiariesCharts({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <label
-            htmlFor="beneficiaries-status-filter"
-            className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap"
-          >
-            Training Status
-          </label>
-          <div className="relative">
-            <select
-              id="beneficiaries-status-filter"
-              value={selectedStatus}
-              onChange={(e) => {
-                setSelectedStatus(e.target.value);
-                setActiveDonutIdx(null);
-              }}
-              className="h-9 pl-3 pr-8 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900 shadow-2xs focus:outline-none focus:border-[#1D4ED8]"
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="beneficiaries-status-filter"
+              className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap"
             >
-              {statusOptions.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-              <option value="All">All Statuses</option>
-            </select>
-            {isFetching && (
-              <span
-                className="absolute right-7 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-[#1D4ED8] animate-ping pointer-events-none"
-                aria-hidden="true"
-              />
-            )}
+              Training Status
+            </label>
+            <div className="relative">
+              <select
+                id="beneficiaries-status-filter"
+                value={selectedStatus}
+                onChange={(e) => {
+                  setSelectedStatus(e.target.value);
+                  setActiveDonutIdx(null);
+                }}
+                className="h-9 pl-3 pr-8 rounded border border-slate-300 bg-[#F8FAFC] text-xs font-semibold text-slate-900 shadow-2xs focus:outline-none focus:border-[#1D4ED8] cursor-pointer"
+              >
+                {statusOptions.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+                <option value="All">All Statuses</option>
+              </select>
+              {isFetching && (
+                <span
+                  className="absolute right-7 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-[#1D4ED8] animate-ping pointer-events-none"
+                  aria-hidden="true"
+                />
+              )}
+            </div>
           </div>
+
+          <a
+            href="https://geomap-tesda-davsur.vercel.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-[#0F172A] hover:bg-[#1D4ED8] text-[#F8FAFC] border border-slate-800 hover:border-[#1D4ED8] text-xs font-semibold shadow-2xs transition-all active:scale-[0.98] whitespace-nowrap"
+          >
+            <MaterialIcon name="map" className="w-4 h-4 text-sky-400" />
+            <span>Detailed GeoMap</span>
+            <MaterialIcon name="open_in_new" className="w-3.5 h-3.5 opacity-80" />
+          </a>
         </div>
       </div>
 
-      {/* 4-Card KPI Strip (30% Deep Slate Anchor + 60% White Cards + 10% Royal Blue Accent) */}
+      {/* 4-Card KPI Strip (30% Deep Slate Anchor + Off-White Cards + 10% Royal Blue Accent) */}
       <StaggerGroup className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StaggerItem>
-          <div className="h-full rounded-xl border border-slate-800 bg-[#0F172A] text-white p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+          <div className="h-full rounded-lg border border-slate-800 bg-[#0F172A] text-[#F8FAFC] p-4 sm:p-5 shadow-sm flex flex-col justify-between">
             <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-300">
               <span>Total Beneficiaries</span>
-              <MaterialIcon name="school" className="w-4 h-4 text-blue-400" />
+              <MaterialIcon name="school" className="w-4 h-4 text-sky-400" />
             </div>
-            <div className="mt-2.5 text-2xl sm:text-3xl font-bold text-white tracking-tight">
+            <div className="mt-2.5 text-2xl sm:text-3xl font-bold text-[#F8FAFC] tracking-tight">
               <AnimatedNumber value={summary.totalBeneficiaries} />
             </div>
             <p className="mt-1.5 text-[11px] text-slate-400">
@@ -321,8 +366,8 @@ export default function HomeBeneficiariesCharts({
         </StaggerItem>
 
         <StaggerItem>
-          <div className="h-full rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="h-full rounded-lg border border-slate-300/80 border-t-2 border-t-[#1D4ED8] bg-[#F8FAFC] p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-600">
               <span>Barangays Reached</span>
               <MaterialIcon name="verified" className="w-4 h-4 text-[#1D4ED8]" />
             </div>
@@ -338,7 +383,7 @@ export default function HomeBeneficiariesCharts({
               <AnimatedProgressBar
                 percent={summary.coveragePercent}
                 heightClass="h-1.5"
-                trackClass="bg-slate-100"
+                trackClass="bg-[#E4EBF3]"
                 fillClass="bg-[#1D4ED8]"
               />
               <p className="text-[11px] text-[#1D4ED8] font-semibold tabular-nums">
@@ -349,28 +394,28 @@ export default function HomeBeneficiariesCharts({
         </StaggerItem>
 
         <StaggerItem>
-          <div className="h-full rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="h-full rounded-lg border border-slate-300/80 border-t-2 border-t-[#0F172A] bg-[#F8FAFC] p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-600">
               <span>LGUs Covered</span>
               <MaterialIcon name="location_on" className="w-4 h-4 text-slate-700" />
             </div>
             <div className="mt-2.5 text-2xl sm:text-3xl font-bold text-slate-950 tracking-tight">
               <AnimatedNumber value={summary.lguCount} durationMs={650} />
             </div>
-            <p className="mt-1.5 text-[11px] text-slate-500">1 City &middot; 9 Municipalities</p>
+            <p className="mt-1.5 text-[11px] text-slate-600">1 City &middot; 9 Municipalities</p>
           </div>
         </StaggerItem>
 
         <StaggerItem>
-          <div className="h-full rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="h-full rounded-lg border border-slate-300/80 border-t-2 border-t-[#1D4ED8] bg-[#F8FAFC] p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-600">
               <span>Leading LGU</span>
               <MaterialIcon name="analytics" className="w-4 h-4 text-[#1D4ED8]" />
             </div>
             <div className="mt-2.5 font-display text-lg sm:text-xl font-bold text-slate-950 truncate">
               {summary.topMunicipality || '—'}
             </div>
-            <p className="mt-1.5 text-[11px] font-mono text-slate-600 tabular-nums">
+            <p className="mt-1.5 text-[11px] font-mono text-slate-700 tabular-nums">
               <AnimatedNumber value={summary.topMunicipalityCount} /> trained
             </p>
           </div>
@@ -380,7 +425,7 @@ export default function HomeBeneficiariesCharts({
       {/* Main Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Chart 1: Municipality / City Bar Chart with Gradient Hierarchy & Provincial Average */}
-        <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs flex flex-col">
+        <div className="lg:col-span-7 rounded-lg border border-slate-300/90 bg-[#F8FAFC] p-4 sm:p-5 shadow-xs flex flex-col">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
               <h3 className="font-display text-sm sm:text-[15px] font-bold text-slate-950">
@@ -390,13 +435,21 @@ export default function HomeBeneficiariesCharts({
                 Click any LGU bar to inspect its barangay breakdown below.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {provincialLguAverage > 0 && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-600">
+                <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#EEF3F9] border border-slate-300/80 text-[11px] font-medium text-slate-700 font-mono tabular-nums">
                   <span className="w-3 border-t border-dashed border-slate-500" />
                   <span>Avg: {provincialLguAverage.toLocaleString()}</span>
                 </span>
               )}
+              <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#EEF3F9] border border-slate-300/80 text-[11px] font-medium text-slate-700">
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                <span>Low (&lt;50% avg)</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#EEF3F9] border border-slate-300/80 text-[11px] font-medium text-slate-700">
+                <span className="w-2 h-2 rounded-full bg-rose-600" />
+                <span>None (0)</span>
+              </span>
               {selectedMunicipality !== 'all' && (
                 <button
                   type="button"
@@ -404,7 +457,7 @@ export default function HomeBeneficiariesCharts({
                     setSelectedMunicipality('all');
                     setShowZeroOnly(false);
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-[#0F172A] text-white hover:bg-slate-800 cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-[#0F172A] text-[#F8FAFC] hover:bg-[#1E293B] cursor-pointer transition-colors"
                 >
                   <span>{selectedMunicipality}</span>
                   <MaterialIcon name="close" className="w-3.5 h-3.5" />
@@ -423,7 +476,10 @@ export default function HomeBeneficiariesCharts({
                   if (clicked) {
                     setShowZeroOnly(false);
                     setSelectedMunicipality((prev) => {
-                      const next = prev === clicked ? 'all' : clicked;
+                      const isSame =
+                        prev !== 'all' &&
+                        normalizeMunicipalityKey(prev) === normalizeMunicipalityKey(clicked);
+                      const next = isSame ? 'all' : clicked;
                       if (next !== 'all') setShowAllInLgu(true);
                       return next;
                     });
@@ -442,6 +498,14 @@ export default function HomeBeneficiariesCharts({
                   <linearGradient id="tvetSelectedBarGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#0F172A" />
                     <stop offset="100%" stopColor="#1E293B" />
+                  </linearGradient>
+                  <linearGradient id="tvetLowBarGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#F59E0B" />
+                    <stop offset="100%" stopColor="#B45309" />
+                  </linearGradient>
+                  <linearGradient id="tvetNoneBarGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#EF4444" />
+                    <stop offset="100%" stopColor="#B91C1C" />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
@@ -474,7 +538,8 @@ export default function HomeBeneficiariesCharts({
                 <Bar
                   dataKey="totalBeneficiaries"
                   name="Beneficiaries Trained"
-                  radius={[6, 6, 0, 0]}
+                  radius={[4, 4, 0, 0]}
+                  minPointSize={4}
                   className="cursor-pointer"
                   animationDuration={prefersReducedMotion ? 0 : 700}
                 >
@@ -491,16 +556,26 @@ export default function HomeBeneficiariesCharts({
                     }}
                   />
                   {municipalityBars.map((entry, idx) => {
-                    const isPicked = selectedMunicipality === entry.municipality;
-                    const isDimmed =
-                      selectedMunicipality !== 'all' && !isPicked;
+                    const isPicked =
+                      selectedMuniKey !== '' &&
+                      normalizeMunicipalityKey(entry.municipality) === selectedMuniKey;
+                    const isDimmed = selectedMuniKey !== '' && !isPicked;
+                    const isNone = entry.totalBeneficiaries <= 0;
+                    const isLow =
+                      !isNone &&
+                      provincialLguAverage > 0 &&
+                      entry.totalBeneficiaries < provincialLguAverage * 0.5;
                     const fill = isPicked
                       ? 'url(#tvetSelectedBarGrad)'
                       : isDimmed
                         ? '#CBD5E1'
-                        : idx < 3
-                          ? 'url(#tvetTopBarGrad)'
-                          : 'url(#tvetMidBarGrad)';
+                        : isNone
+                          ? 'url(#tvetNoneBarGrad)'
+                          : isLow
+                            ? 'url(#tvetLowBarGrad)'
+                            : idx < 3
+                              ? 'url(#tvetTopBarGrad)'
+                              : 'url(#tvetMidBarGrad)';
                     return <Cell key={entry.municipality} fill={fill} />;
                   })}
                 </Bar>
@@ -510,7 +585,7 @@ export default function HomeBeneficiariesCharts({
         </div>
 
         {/* Chart 2: Interactive Donut with Live Center Readout & Bidirectional Legend */}
-        <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-5 rounded-lg border border-slate-300/90 bg-[#F8FAFC] p-4 sm:p-5 shadow-xs flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div>
               <h3 className="font-display text-sm sm:text-[15px] font-bold text-slate-950">
@@ -685,10 +760,10 @@ export default function HomeBeneficiariesCharts({
       </div>
 
       {/* Bottom Full-Width Section: Ranked Barangay Infographic Leaderboard */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+      <div className="rounded-lg border border-slate-300/90 bg-[#F8FAFC] shadow-xs overflow-hidden">
+        <div className="bg-[#0F172A] text-[#F8FAFC] px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="font-display text-sm sm:text-base font-bold text-slate-950">
+            <h3 className="font-display text-sm sm:text-base font-bold text-[#F8FAFC]">
               {showZeroOnly
                 ? selectedMunicipality === 'all'
                   ? 'Unreached Barangays (0 Trained Recorded)'
@@ -697,7 +772,7 @@ export default function HomeBeneficiariesCharts({
                   ? 'Top Barangays by Beneficiaries Trained'
                   : `${selectedMunicipality} — Barangay Leaderboard`}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-300 mt-0.5">
               {selectedMuniMeta
                 ? `${selectedMuniMeta.totalBeneficiaries.toLocaleString()} trained across ${selectedMuniMeta.reachedCount} of ${selectedMuniMeta.barangayCount} barangays.`
                 : 'Ranked barangay performance across Davao del Sur. Select an LGU to drill down.'}
@@ -709,15 +784,20 @@ export default function HomeBeneficiariesCharts({
               <button
                 type="button"
                 onClick={() => setShowZeroOnly((prev) => !prev)}
-                className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded border text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                   showZeroOnly
-                    ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    ? 'bg-rose-600 text-[#F8FAFC] border-rose-500 hover:bg-rose-700'
+                    : 'bg-[#1E293B] text-slate-200 border-slate-700 hover:bg-slate-700'
                 }`}
               >
-                {showZeroOnly
-                  ? 'Show Ranked Leaders'
-                  : `${summary.barangaysZero} Unreached Barangays`}
+                {!showZeroOnly && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" />
+                )}
+                <span>
+                  {showZeroOnly
+                    ? 'Show Ranked Leaders'
+                    : `${summary.barangaysZero} Unreached Barangays`}
+                </span>
               </button>
             )}
 
@@ -725,7 +805,7 @@ export default function HomeBeneficiariesCharts({
               <button
                 type="button"
                 onClick={() => setShowAllInLgu((prev) => !prev)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+                className="px-2.5 py-1.5 rounded border border-slate-700 bg-[#1E293B] hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
               >
                 {showAllInLgu ? 'Show Top 12' : 'Show All'}
               </button>
@@ -733,12 +813,12 @@ export default function HomeBeneficiariesCharts({
 
             <select
               aria-label="Filter barangay leaderboard by municipality"
-              value={selectedMunicipality}
+              value={selectedMuniMeta?.municipality || 'all'}
               onChange={(e) => {
                 setSelectedMunicipality(e.target.value);
                 if (e.target.value !== 'all') setShowAllInLgu(true);
               }}
-              className="pl-3 pr-8 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-[#1D4ED8] cursor-pointer"
+              className="pl-3 pr-8 py-1.5 rounded border border-slate-700 bg-[#1E293B] text-xs font-semibold text-[#F8FAFC] outline-none focus:border-sky-400 cursor-pointer"
             >
               <option value="all">All Davao del Sur (Top 12)</option>
               {dataset.byMunicipality.map((m) => (
@@ -749,6 +829,28 @@ export default function HomeBeneficiariesCharts({
             </select>
           </div>
         </div>
+
+        <div className="p-4 sm:p-6">
+        {!showZeroOnly && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pb-3 mb-3 border-b border-slate-200 text-[11px] font-medium text-slate-600">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-[#0F172A]" />
+              <span>Leading</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-[#2563EB]" />
+              <span>Active</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-amber-500" />
+              <span>Low</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-rose-600" />
+              <span>None (0)</span>
+            </span>
+          </div>
+        )}
 
         {/* Ranked Infographic Bars */}
         <AnimatePresence mode="wait">
@@ -774,15 +876,15 @@ export default function HomeBeneficiariesCharts({
               barangayRows.map((row) => (
                 <div
                   key={`${row.municipality}-${row.barangay}`}
-                  className="flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70"
+                  className="flex items-center justify-between px-3.5 py-2.5 rounded border border-rose-300/80 border-l-[3px] border-l-rose-600 bg-rose-50/45"
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-slate-900 truncate">
                       {row.barangay}
                     </div>
-                    <div className="text-[11px] text-slate-500">{row.municipality}</div>
+                    <div className="text-[11px] text-slate-600">{row.municipality}</div>
                   </div>
-                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-200/80 text-slate-600 tabular-nums">
+                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 tabular-nums">
                     0
                   </span>
                 </div>
@@ -790,13 +892,17 @@ export default function HomeBeneficiariesCharts({
             ) : (
               barangayRows.map((row, idx) => {
                 const rank = idx + 1;
-                const barPct =
-                  row.beneficiariesTrained > 0
-                    ? Math.max(3, Math.round((row.beneficiariesTrained / maxBarangayCount) * 100))
-                    : 0;
+                const isNone = row.beneficiariesTrained <= 0;
+                const isLow =
+                  !isNone &&
+                  (row.beneficiariesTrained <= 15 ||
+                    row.beneficiariesTrained / maxBarangayCount < 0.2);
+                const barPct = isNone
+                  ? 0
+                  : Math.max(3, Math.round((row.beneficiariesTrained / maxBarangayCount) * 100));
                 const sharePct =
                   Math.round((row.beneficiariesTrained / leaderboardScopeTotal) * 1000) / 10;
-                const isTopThree = rank <= 3 && row.beneficiariesTrained > 0;
+                const isTopThree = rank <= 3 && !isNone;
 
                 return (
                   <div
@@ -805,12 +911,16 @@ export default function HomeBeneficiariesCharts({
                   >
                     {/* Rank Badge */}
                     <span
-                      className={`w-7 h-7 rounded-lg font-mono text-[11px] font-bold inline-flex items-center justify-center tabular-nums shrink-0 ${
-                        rank === 1 && row.beneficiariesTrained > 0
-                          ? 'bg-[#0F172A] text-white'
-                          : isTopThree
-                            ? 'bg-blue-50 text-[#1D4ED8] border border-blue-200'
-                            : 'bg-slate-100 text-slate-600'
+                      className={`w-7 h-7 rounded font-mono text-[11px] font-bold inline-flex items-center justify-center tabular-nums shrink-0 ${
+                        isNone
+                          ? 'bg-rose-100 text-rose-800 border border-rose-300'
+                          : isLow
+                            ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                            : rank === 1
+                              ? 'bg-[#0F172A] text-[#F8FAFC]'
+                              : isTopThree
+                                ? 'bg-blue-50 text-[#1D4ED8] border border-blue-200'
+                                : 'bg-[#E4EBF3] text-slate-700'
                       }`}
                     >
                       #{rank}
@@ -822,42 +932,62 @@ export default function HomeBeneficiariesCharts({
                         {row.barangay}
                       </span>
                       {selectedMunicipality === 'all' && (
-                        <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-medium text-slate-600 shrink-0">
+                        <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-[#E4EBF3] text-[10px] font-medium text-slate-700 shrink-0">
                           {row.municipality === 'Digos City' ? 'Digos' : row.municipality}
                         </span>
                       )}
                     </div>
 
                     {/* Animated Progress Bar */}
-                    <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
-                      <motion.div
-                        initial={prefersReducedMotion ? { width: `${barPct}%` } : { width: '0%' }}
-                        animate={{ width: `${barPct}%` }}
-                        transition={
-                          prefersReducedMotion
-                            ? { duration: 0 }
-                            : {
-                                duration: 0.6,
-                                delay: Math.min(idx * 0.028, 0.35),
-                                ease: MOTION_EASE,
-                              }
-                        }
-                        className={`h-full rounded-full ${
-                          rank === 1
-                            ? 'bg-gradient-to-r from-[#0F172A] to-[#1D4ED8]'
-                            : isTopThree
-                              ? 'bg-gradient-to-r from-[#1E3A8A] to-[#2563EB]'
-                              : 'bg-[#3B82F6]/85'
+                    {isNone ? (
+                      <div className="w-full h-3 bg-rose-100/80 rounded-sm overflow-hidden">
+                        <div className="w-2 h-full bg-rose-600 rounded-sm" />
+                      </div>
+                    ) : (
+                      <div
+                        className={`w-full h-3 rounded-sm overflow-hidden ${
+                          isLow ? 'bg-amber-100/80' : 'bg-[#E4EBF3]'
                         }`}
-                      />
-                    </div>
+                      >
+                        <motion.div
+                          initial={prefersReducedMotion ? { width: `${barPct}%` } : { width: '0%' }}
+                          animate={{ width: `${barPct}%` }}
+                          transition={
+                            prefersReducedMotion
+                              ? { duration: 0 }
+                              : {
+                                  duration: 0.6,
+                                  delay: Math.min(idx * 0.028, 0.35),
+                                  ease: MOTION_EASE,
+                                }
+                          }
+                          className={`h-full rounded-sm ${
+                            isLow
+                              ? 'bg-gradient-to-r from-amber-500 to-amber-600'
+                              : rank === 1
+                                ? 'bg-gradient-to-r from-[#0F172A] to-[#1D4ED8]'
+                                : isTopThree
+                                  ? 'bg-gradient-to-r from-[#1E3A8A] to-[#2563EB]'
+                                  : 'bg-[#3B82F6]/85'
+                          }`}
+                        />
+                      </div>
+                    )}
 
                     {/* Exact Count & % Share */}
                     <div className="text-right font-mono tabular-nums shrink-0">
-                      <span className="text-xs sm:text-sm font-bold text-slate-950">
+                      <span
+                        className={`text-xs sm:text-sm font-bold ${
+                          isNone
+                            ? 'text-rose-700'
+                            : isLow
+                              ? 'text-amber-800'
+                              : 'text-slate-950'
+                        }`}
+                      >
                         {row.beneficiariesTrained.toLocaleString()}
                       </span>
-                      <span className="hidden sm:inline text-[10px] text-slate-400 ml-1">
+                      <span className="hidden sm:inline text-[10px] text-slate-500 ml-1">
                         {sharePct}%
                       </span>
                     </div>
@@ -867,6 +997,7 @@ export default function HomeBeneficiariesCharts({
             )}
           </motion.div>
         </AnimatePresence>
+        </div>
       </div>
     </div>
   );

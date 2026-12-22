@@ -479,7 +479,8 @@ export async function getPublicBeneficiaries(
     ]);
   }
 
-  const cached = fresh ? null : getCachedBeneficiariesWithSWR(normalizedStatus);
+  const cacheKey = `v2:${normalizedStatus}`;
+  const cached = fresh ? null : getCachedBeneficiariesWithSWR(cacheKey);
   if (cached && cached.status === 'HIT') {
     return cached.data;
   }
@@ -617,6 +618,9 @@ export async function getPublicBeneficiaries(
 
     for (const r of rows) {
       const count = Number(r.beneficiaries_trained || 0);
+      const isCanonicalBarangay =
+        r.source_no != null &&
+        r.barangay.trim().toLowerCase() !== 'other / unspecified';
       const district: '1st' | '2nd' =
         r.congressional_district === '2nd'
           ? '2nd'
@@ -624,24 +628,29 @@ export async function getPublicBeneficiaries(
             ? '1st'
             : resolveDistrictForMunicipality(r.municipality);
 
+      // Always include all rows in beneficiary totals (including "Other / Unspecified")
       totalBeneficiaries += count;
-      if (count > 0) barangaysReached += 1;
+      districtAccumulator[district].totalBeneficiaries += count;
 
       if (r.updated_at && (!lastUpdatedAt || r.updated_at > lastUpdatedAt)) {
         lastUpdatedAt = r.updated_at;
       }
 
-      barangays.push({
-        sourceNo: r.source_no,
-        municipality: r.municipality,
-        district,
-        barangay: r.barangay,
-        beneficiariesTrained: count,
-      });
+      // Count reach & barangay rows strictly against the 232 canonical PSA barangays
+      if (isCanonicalBarangay) {
+        if (count > 0) barangaysReached += 1;
 
-      districtAccumulator[district].totalBeneficiaries += count;
-      districtAccumulator[district].barangayCount += 1;
-      if (count > 0) districtAccumulator[district].reachedCount += 1;
+        barangays.push({
+          sourceNo: r.source_no,
+          municipality: r.municipality,
+          district,
+          barangay: r.barangay,
+          beneficiariesTrained: count,
+        });
+
+        districtAccumulator[district].barangayCount += 1;
+        if (count > 0) districtAccumulator[district].reachedCount += 1;
+      }
 
       const existing = muniAccumulator.get(r.municipality);
       if (!existing) {
@@ -649,20 +658,22 @@ export async function getPublicBeneficiaries(
           municipality: r.municipality,
           district,
           totalBeneficiaries: count,
-          barangayCount: 1,
-          reachedCount: count > 0 ? 1 : 0,
-          zeroCount: count === 0 ? 1 : 0,
-          topBarangay: r.barangay,
-          topBarangayCount: count,
+          barangayCount: isCanonicalBarangay ? 1 : 0,
+          reachedCount: isCanonicalBarangay && count > 0 ? 1 : 0,
+          zeroCount: isCanonicalBarangay && count === 0 ? 1 : 0,
+          topBarangay: isCanonicalBarangay ? r.barangay : '',
+          topBarangayCount: isCanonicalBarangay ? count : -1,
         });
       } else {
         existing.totalBeneficiaries += count;
-        existing.barangayCount += 1;
-        if (count > 0) existing.reachedCount += 1;
-        else existing.zeroCount += 1;
-        if (count > existing.topBarangayCount) {
-          existing.topBarangay = r.barangay;
-          existing.topBarangayCount = count;
+        if (isCanonicalBarangay) {
+          existing.barangayCount += 1;
+          if (count > 0) existing.reachedCount += 1;
+          else existing.zeroCount += 1;
+          if (count > existing.topBarangayCount) {
+            existing.topBarangay = r.barangay;
+            existing.topBarangayCount = count;
+          }
         }
       }
     }
@@ -672,6 +683,7 @@ export async function getPublicBeneficiaries(
     )
       .map((m) => ({
         ...m,
+        topBarangayCount: Math.max(0, m.topBarangayCount),
         avgPerBarangay:
           m.barangayCount > 0
             ? Math.round((m.totalBeneficiaries / m.barangayCount) * 10) / 10
@@ -718,7 +730,7 @@ export async function getPublicBeneficiaries(
       barangays,
     };
 
-    setCachedBeneficiaries(resultData, normalizedStatus);
+    setCachedBeneficiaries(resultData, cacheKey);
     return resultData;
   } catch (err) {
     console.error('[public-server-data] getPublicBeneficiaries failed:', err);

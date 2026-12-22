@@ -3,8 +3,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import MaterialIcon from '@/components/MaterialIcon';
+import PageHeader from '@/components/common/PageHeader';
+import ResponsiveDrawer from '@/components/common/ResponsiveDrawer';
 import { formatReadableDate } from '@/lib/date-utils';
 import { DAVSUR_MUNICIPALITIES, SECTORS_LIST } from '@/lib/directory-data';
 import type {
@@ -59,12 +61,50 @@ function formatDateRangeLabel(minIso: string, maxIso: string): string {
   return `${mon1} ${d1}, ${y1} – ${mon2} ${d2}, ${y2}`;
 }
 
+interface ScheduleDateMeta {
+  monthShort: string;
+  dayNum: string;
+  urgency: 'urgent' | 'upcoming' | 'past';
+  urgencyLabel: string | null;
+}
+
+function getScheduleDateMeta(iso: string): ScheduleDateMeta {
+  if (!iso) {
+    return { monthShort: 'TBA', dayNum: '—', urgency: 'upcoming', urgencyLabel: null };
+  }
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) {
+    return { monthShort: 'TBA', dayNum: '—', urgency: 'upcoming', urgencyLabel: null };
+  }
+  const dtUtc = new Date(Date.UTC(y, m - 1, d));
+  const monthShort = dtUtc
+    .toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
+    .toUpperCase();
+
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((Date.UTC(y, m - 1, d) - todayUtc) / (1000 * 60 * 60 * 24));
+
+  if (diffDays < 0) {
+    return { monthShort, dayNum: String(d), urgency: 'past', urgencyLabel: null };
+  }
+  if (diffDays === 0) {
+    return { monthShort, dayNum: String(d), urgency: 'urgent', urgencyLabel: 'Today' };
+  }
+  if (diffDays === 1) {
+    return { monthShort, dayNum: String(d), urgency: 'urgent', urgencyLabel: 'Tomorrow' };
+  }
+  if (diffDays <= 7) {
+    return { monthShort, dayNum: String(d), urgency: 'urgent', urgencyLabel: `In ${diffDays}d` };
+  }
+  return { monthShort, dayNum: String(d), urgency: 'upcoming', urgencyLabel: null };
+}
+
 export default function PublicSchedulesView({
   initialAssessmentSchedules,
 }: PublicSchedulesViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const shouldReduceMotion = useReducedMotion();
 
   const initialCenter = searchParams.get('center') || 'all';
 
@@ -86,18 +126,25 @@ export default function PublicSchedulesView({
     return () => clearInterval(timer);
   }, [router]);
 
-  // Close modal on Escape key
-  useEffect(() => {
-    if (!activeModalCenterId) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setActiveModalCenterId(null);
-        setModalSearch('');
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeModalCenterId]);
+  // URL-synced center schedule drawer handlers
+  const openCenterDrawer = (centerId: string) => {
+    setModalSearch('');
+    setActiveModalCenterId(centerId);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('center', centerId);
+    router.replace(`/schedules?${params.toString()}`, { scroll: false });
+  };
+
+  const closeCenterDrawer = () => {
+    setActiveModalCenterId(null);
+    setModalSearch('');
+    const params = new URLSearchParams(searchParams.toString());
+    if (params.has('center')) {
+      params.delete('center');
+      const qs = params.toString();
+      router.replace(qs ? `/schedules?${qs}` : '/schedules', { scroll: false });
+    }
+  };
 
   const modalityOptions = useMemo(() => {
     const set = new Set<string>();
@@ -222,63 +269,53 @@ export default function PublicSchedulesView({
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] pb-16">
-      {/* 1. Header Band (30% Deep Slate Anchor) */}
-      <section className="bg-[#0F172A] text-white border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-blue-400 mb-2">
-                <MaterialIcon name="fact_check" className="w-4 h-4" />
-                <span>Provincial Assessment Schedules</span>
-              </div>
-              <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
-                Assessment Schedules
-              </h1>
-              <p className="mt-2.5 text-sm text-slate-300 leading-relaxed">
-                Select an accredited Assessment Center below to view its live competency assessment
-                schedules across Davao del Sur.
-              </p>
-            </div>
+    <div className="min-h-screen bg-[#E9EEF5] text-[#0F172A] pb-16">
+      {/* 1. Unified Page Header */}
+      <PageHeader
+        eyebrow="Provincial Assessment Schedules"
+        eyebrowIcon="fact_check"
+        title="Assessment Schedules"
+        count={centerGroups.length}
+        subtitle="Select an accredited Assessment Center below to view its live competency assessment schedules across Davao del Sur."
+        rightSlot={
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-950/70 text-emerald-300 border border-emerald-700/60 text-[11px] font-semibold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 motion-safe:animate-pulse" />
+              <span>Live Sync</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1E293B] border border-slate-700 text-xs text-slate-200 font-mono tabular-nums">
+              <strong className="font-semibold text-[#F8FAFC]">{assessmentMetrics.totalCenters}</strong>
+              <span className="font-sans text-slate-400">Centers</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1E293B] border border-slate-700 text-xs text-slate-200 font-mono tabular-nums">
+              <strong className="font-semibold text-[#F8FAFC]">{assessmentMetrics.totalBatches}</strong>
+              <span className="font-sans text-slate-400">Batches</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1E293B] border border-slate-700 text-xs text-slate-200 font-mono tabular-nums">
+              <strong className="font-semibold text-[#F8FAFC]">
+                {assessmentMetrics.totalPax.toLocaleString()}
+              </strong>
+              <span className="font-sans text-slate-400">Pax</span>
+            </span>
           </div>
-        </div>
-      </section>
+        }
+      />
 
-      {/* 2. Controls & Filters */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-7 space-y-5">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="font-display text-sm font-bold text-[#0F172A]">
-                Assessment Centers ({centerGroups.length})
-              </span>
-              <span className="text-xs text-slate-400">&middot;</span>
-              <span className="text-xs text-slate-500">
-                Click any center to view its schedules
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 text-[11px] text-slate-500">
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Live Sync</span>
-              </span>
-              <span className="hidden sm:inline">RA 10173 Compliant</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+      {/* 2. Sticky Filter Utility Bar */}
+      <div className="sticky top-14 sm:top-16 z-20 w-full bg-[#E4EBF3]/95 backdrop-blur-sm border-b border-slate-300/90">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 space-y-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr] gap-2.5">
             <div className="relative">
               <MaterialIcon
                 name="search"
-                className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search center, qualification, TREP, assessor..."
-                className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#1D4ED8]"
+                className="w-full h-9 pl-9 pr-3 rounded border border-slate-300 bg-[#F8FAFC] text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/15"
               />
             </div>
 
@@ -286,7 +323,7 @@ export default function PublicSchedulesView({
               value={selectedMunicipality}
               onChange={(e) => setSelectedMunicipality(e.target.value)}
               aria-label="Filter by municipality"
-              className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#1D4ED8]"
+              className="h-9 px-3 rounded border border-slate-300 bg-[#F8FAFC] text-xs text-slate-900 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/15 cursor-pointer"
             >
               <option value="all">All Municipalities / Cities</option>
               {DAVSUR_MUNICIPALITIES.map((m) => (
@@ -300,7 +337,7 @@ export default function PublicSchedulesView({
               value={selectedSector}
               onChange={(e) => setSelectedSector(e.target.value)}
               aria-label="Filter by industry sector"
-              className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#1D4ED8]"
+              className="h-9 px-3 rounded border border-slate-300 bg-[#F8FAFC] text-xs text-slate-900 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/15 cursor-pointer"
             >
               <option value="all">All Industry Sectors</option>
               {SECTORS_LIST.map((s) => (
@@ -314,7 +351,7 @@ export default function PublicSchedulesView({
               value={selectedModality}
               onChange={(e) => setSelectedModality(e.target.value)}
               aria-label="Filter by modality"
-              className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#1D4ED8]"
+              className="h-9 px-3 rounded border border-slate-300 bg-[#F8FAFC] text-xs text-slate-900 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/15 cursor-pointer"
             >
               <option value="all">All Modalities</option>
               {modalityOptions.map((mod) => (
@@ -330,26 +367,114 @@ export default function PublicSchedulesView({
             selectedSector !== 'all' ||
             selectedModality !== 'all' ||
             selectedCenterId !== 'all') && (
-            <div className="flex items-center justify-between pt-1 text-xs">
-              <span className="text-slate-500">
-                Showing <strong className="text-slate-900">{centerGroups.length}</strong> assessment
-                center{centerGroups.length === 1 ? '' : 's'} (
-                <strong className="text-slate-900">{filteredAssessments.length}</strong> schedules)
-              </span>
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="text-[#1D4ED8] font-semibold hover:underline cursor-pointer"
-              >
-                Reset filters
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap">
+                <AnimatePresence mode="popLayout">
+                  {search.trim() && (
+                    <motion.button
+                      key="sched-chip-q"
+                      layout="position"
+                      initial={{ opacity: 0, scale: 0.92 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.92 }}
+                      transition={{ duration: 0.18, ease: MOTION_EASE }}
+                      type="button"
+                      onClick={() => setSearch('')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-blue-200 bg-blue-50 text-[#1D4ED8] font-medium shrink-0 cursor-pointer"
+                    >
+                      <span>&ldquo;{search.trim()}&rdquo;</span>
+                      <MaterialIcon name="close" className="w-3.5 h-3.5" />
+                    </motion.button>
+                  )}
+                  {selectedMunicipality !== 'all' && (
+                    <motion.button
+                      key="sched-chip-muni"
+                      layout="position"
+                      initial={{ opacity: 0, scale: 0.92 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.92 }}
+                      transition={{ duration: 0.18, ease: MOTION_EASE }}
+                      type="button"
+                      onClick={() => setSelectedMunicipality('all')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-[#F8FAFC] text-slate-800 font-medium shrink-0 cursor-pointer"
+                    >
+                      <span>{selectedMunicipality}</span>
+                      <MaterialIcon name="close" className="w-3.5 h-3.5 text-slate-500" />
+                    </motion.button>
+                  )}
+                  {selectedSector !== 'all' && (
+                    <motion.button
+                      key="sched-chip-sector"
+                      layout="position"
+                      initial={{ opacity: 0, scale: 0.92 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.92 }}
+                      transition={{ duration: 0.18, ease: MOTION_EASE }}
+                      type="button"
+                      onClick={() => setSelectedSector('all')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-[#F8FAFC] text-slate-800 font-medium shrink-0 cursor-pointer"
+                    >
+                      <span>{selectedSector}</span>
+                      <MaterialIcon name="close" className="w-3.5 h-3.5 text-slate-500" />
+                    </motion.button>
+                  )}
+                  {selectedModality !== 'all' && (
+                    <motion.button
+                      key="sched-chip-mod"
+                      layout="position"
+                      initial={{ opacity: 0, scale: 0.92 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.92 }}
+                      transition={{ duration: 0.18, ease: MOTION_EASE }}
+                      type="button"
+                      onClick={() => setSelectedModality('all')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-[#F8FAFC] text-slate-800 font-medium shrink-0 cursor-pointer"
+                    >
+                      <span>{selectedModality}</span>
+                      <MaterialIcon name="close" className="w-3.5 h-3.5 text-slate-500" />
+                    </motion.button>
+                  )}
+                  {selectedCenterId !== 'all' && (
+                    <motion.button
+                      key="sched-chip-center"
+                      layout="position"
+                      initial={{ opacity: 0, scale: 0.92 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.92 }}
+                      transition={{ duration: 0.18, ease: MOTION_EASE }}
+                      type="button"
+                      onClick={() => setSelectedCenterId('all')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-[#F8FAFC] text-slate-800 font-medium shrink-0 cursor-pointer"
+                    >
+                      <span>Filtered Center</span>
+                      <MaterialIcon name="close" className="w-3.5 h-3.5 text-slate-500" />
+                    </motion.button>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0 ml-auto">
+                <span className="text-slate-500 font-mono tabular-nums">
+                  <strong className="text-slate-900">{centerGroups.length}</strong> centers &middot;{' '}
+                  <strong className="text-slate-900">{filteredAssessments.length}</strong> batches
+                </span>
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="text-[#1D4ED8] font-semibold hover:underline cursor-pointer"
+                >
+                  Reset filters
+                </button>
+              </div>
             </div>
           )}
         </div>
+      </div>
 
-        {/* 3. ASSESSMENT CENTERS GRID */}
+      {/* 3. ASSESSMENT CENTERS GRID */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-4">
         {centerGroups.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-2">
+          <div className="bg-[#F8FAFC] border border-slate-300/90 rounded-lg p-12 text-center space-y-2">
             <MaterialIcon name="domain" className="w-8 h-8 text-slate-300 mx-auto" />
             <h2 className="font-display text-base font-bold text-[#0F172A]">
               No assessment centers match your filters
@@ -368,35 +493,47 @@ export default function PublicSchedulesView({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {centerGroups.map((group) => {
-              const visibleQuals = group.qualifications.slice(0, 4);
+              const visibleQuals = group.qualifications.slice(0, 3);
               const extraQuals = group.qualifications.length - visibleQuals.length;
+              const dateMeta = getScheduleDateMeta(group.nextDate);
 
               return (
                 <article
                   key={group.institution_id}
-                  onClick={() => {
-                    setModalSearch('');
-                    setActiveModalCenterId(group.institution_id);
-                  }}
+                  onClick={() => openCenterDrawer(group.institution_id)}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      setModalSearch('');
-                      setActiveModalCenterId(group.institution_id);
+                      openCenterDrawer(group.institution_id);
                     }
                   }}
-                  className="bg-white border border-slate-200 hover:border-[#1D4ED8]/50 hover:shadow-md hover:-translate-y-[1px] rounded-2xl p-5 shadow-2xs transition-all cursor-pointer group flex flex-col justify-between gap-4 outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                  className="bg-[#F8FAFC] border border-slate-300/90 hover:border-[#0F172A]/60 hover:bg-[#EEF3F9] hover:shadow-sm rounded-lg p-4 sm:p-5 transition-all active:scale-[0.99] cursor-pointer group flex flex-col justify-between gap-3.5 outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                 >
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-[#0F172A] text-white flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-[#1D4ED8] transition-colors">
-                          <MaterialIcon name="domain" className="w-5 h-5" />
+                        {/* Next-Session Calendar Date Tile */}
+                        <div className="w-12 h-12 rounded border border-slate-300 overflow-hidden shrink-0 flex flex-col text-center shadow-2xs">
+                          <div
+                            className={`h-4 text-[9px] font-bold uppercase tracking-wider leading-4 ${
+                              dateMeta.urgency === 'urgent'
+                                ? 'bg-[#1D4ED8] text-[#F8FAFC]'
+                                : dateMeta.urgency === 'upcoming'
+                                  ? 'bg-[#0F172A] text-[#F8FAFC]'
+                                  : 'bg-slate-300 text-slate-700'
+                            }`}
+                          >
+                            {dateMeta.monthShort}
+                          </div>
+                          <div className="flex-1 bg-[#F8FAFC] flex items-center justify-center font-mono text-base font-bold text-slate-950 tabular-nums leading-none">
+                            {dateMeta.dayNum}
+                          </div>
                         </div>
+
                         <div className="min-w-0">
-                          <h2 className="font-display text-base font-bold text-[#0F172A] group-hover:text-[#1D4ED8] transition-colors leading-snug">
+                          <h2 className="font-display text-sm sm:text-[15px] font-bold text-[#0F172A] group-hover:text-[#1D4ED8] transition-colors leading-snug line-clamp-2">
                             {group.assessment_center}
                           </h2>
                           {group.center_address && (
@@ -407,10 +544,30 @@ export default function PublicSchedulesView({
                         </div>
                       </div>
 
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium shrink-0">
-                        <MaterialIcon name="location_on" className="w-3 h-3 text-slate-400" />
-                        <span>{group.municipality}</span>
-                      </span>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#E4EBF3] border border-slate-300/80 text-slate-800 text-[11px] font-medium">
+                          <MaterialIcon name="location_on" className="w-3 h-3 text-slate-500" />
+                          <span>{group.municipality}</span>
+                        </span>
+                        {dateMeta.urgencyLabel && (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold ${
+                              dateMeta.urgencyLabel === 'Today' || dateMeta.urgencyLabel === 'Tomorrow'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-blue-50 text-[#1D4ED8] border-blue-200'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                dateMeta.urgencyLabel === 'Today' || dateMeta.urgencyLabel === 'Tomorrow'
+                                  ? 'bg-amber-500'
+                                  : 'bg-[#1D4ED8]'
+                              }`}
+                            />
+                            <span>{dateMeta.urgencyLabel}</span>
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {visibleQuals.length > 0 && (
@@ -418,13 +575,13 @@ export default function PublicSchedulesView({
                         {visibleQuals.map((q) => (
                           <span
                             key={q}
-                            className="text-[11px] px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-slate-700 max-w-[220px] truncate"
+                            className="text-[11px] px-2 py-0.5 rounded bg-[#E4EBF3] border border-slate-300/80 text-slate-800 max-w-[210px] truncate"
                           >
                             {q}
                           </span>
                         ))}
                         {extraQuals > 0 && (
-                          <span className="text-[11px] font-semibold text-slate-500">
+                          <span className="text-[11px] font-mono font-medium text-slate-500 tabular-nums">
                             +{extraQuals} more
                           </span>
                         )}
@@ -433,25 +590,33 @@ export default function PublicSchedulesView({
                   </div>
 
                   <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-[#1D4ED8] text-xs font-semibold tabular-nums">
-                        {group.totalBatches} Schedule{group.totalBatches === 1 ? '' : 's'}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono tabular-nums text-slate-600">
+                      <span>
+                        <strong className="text-slate-950">{group.totalBatches}</strong>{' '}
+                        <span className="font-sans text-slate-500">
+                          Batch{group.totalBatches === 1 ? '' : 'es'}
+                        </span>
                       </span>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs font-mono font-semibold tabular-nums">
-                        {group.totalPax}{' '}
-                        <span className="font-sans font-normal text-slate-500">Pax</span>
+                      <span className="text-slate-300" aria-hidden="true">
+                        &middot;
+                      </span>
+                      <span>
+                        <strong className="text-slate-950">{group.totalPax}</strong>{' '}
+                        <span className="font-sans text-slate-500">Pax</span>
                       </span>
                       {group.minDate && (
-                        <span className="text-[11px] text-slate-500">
-                          {group.minDate === group.maxDate ? 'Date:' : 'Dates:'}{' '}
-                          <strong className="text-slate-800">
+                        <>
+                          <span className="text-slate-300" aria-hidden="true">
+                            &middot;
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-700">
                             {formatDateRangeLabel(group.minDate, group.maxDate)}
-                          </strong>
-                        </span>
+                          </span>
+                        </>
                       )}
                     </div>
 
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8] group-hover:translate-x-0.5 transition-transform">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8] group-hover:translate-x-0.5 transition-transform shrink-0">
                       <span>View Schedules</span>
                       <MaterialIcon name="arrow_forward" className="w-3.5 h-3.5" />
                     </span>
@@ -463,152 +628,141 @@ export default function PublicSchedulesView({
         )}
       </section>
 
-      {/* 4. CENTER SCHEDULES MODAL */}
+      {/* 4. URL-SYNCED SLIDE-OVER CENTER SCHEDULES DRAWER */}
       <AnimatePresence>
         {activeModalGroup && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: shouldReduceMotion ? 0.01 : 0.18 }}
-            onClick={() => {
-              setActiveModalCenterId(null);
-              setModalSearch('');
-            }}
-            className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="center-schedules-modal-title"
+          <ResponsiveDrawer
+            key={activeModalGroup.institution_id}
+            onClose={closeCenterDrawer}
+            maxWidthClass="md:max-w-3xl"
+            ariaLabelledBy="center-schedules-modal-title"
           >
-            <motion.div
-              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 8 }}
-              transition={{ duration: shouldReduceMotion ? 0.01 : 0.22, ease: MOTION_EASE }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-[96vw] max-w-[1400px] h-[86vh] flex flex-col overflow-hidden"
-            >
-              {/* Modal Header */}
-              <div className="bg-[#0F172A] text-white px-5 py-4 flex items-start justify-between gap-4 shrink-0">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-blue-300 text-[11px] font-semibold">
-                      <MaterialIcon name="location_on" className="w-3 h-3" />
-                      <span>{activeModalGroup.municipality}</span>
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#1D4ED8] text-white text-[11px] font-semibold tabular-nums">
-                      {activeModalGroup.totalBatches} Schedule
-                      {activeModalGroup.totalBatches === 1 ? '' : 's'}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 text-[11px] font-mono font-semibold tabular-nums">
-                      {activeModalGroup.totalPax} Pax
-                    </span>
-                  </div>
-                  <h2
-                    id="center-schedules-modal-title"
-                    className="font-display text-lg sm:text-xl font-bold text-white mt-1.5 leading-snug"
-                  >
-                    {activeModalGroup.assessment_center}
-                  </h2>
-                  {activeModalGroup.center_address && (
-                    <p className="text-xs text-slate-400 mt-0.5 truncate">
-                      {activeModalGroup.center_address}
-                    </p>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveModalCenterId(null);
-                    setModalSearch('');
-                  }}
-                  aria-label="Close center schedules modal"
-                  className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                >
-                  <MaterialIcon name="close" className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Optional Modal Search Bar when many schedules */}
-              {activeModalGroup.schedules.length > 5 && (
-                <div className="px-5 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3 shrink-0">
-                  <div className="relative flex-1 max-w-sm">
-                    <MaterialIcon
-                      name="search"
-                      className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                    />
-                    <input
-                      type="text"
-                      value={modalSearch}
-                      onChange={(e) => setModalSearch(e.target.value)}
-                      placeholder="Filter qualification, modality, TREP, or assessor..."
-                      className="w-full h-8 pl-9 pr-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:border-[#1D4ED8]"
-                    />
-                  </div>
-                  <span className="text-xs text-slate-500 tabular-nums">
-                    {modalFilteredSchedules.length} of {activeModalGroup.schedules.length} shown
+            {/* Drawer Header */}
+            <div className="bg-[#0F172A] text-white px-5 py-4 flex items-start justify-between gap-4 shrink-0">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-blue-300 text-[11px] font-semibold">
+                    <MaterialIcon name="location_on" className="w-3 h-3" />
+                    <span>{activeModalGroup.municipality}</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-[#1D4ED8] text-white text-[11px] font-mono font-semibold tabular-nums">
+                    {activeModalGroup.totalBatches} Batch
+                    {activeModalGroup.totalBatches === 1 ? '' : 'es'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 text-[11px] font-mono font-semibold tabular-nums">
+                    {activeModalGroup.totalPax} Pax
                   </span>
                 </div>
-              )}
-
-              {/* Modal Table Body */}
-              <div className="flex-1 overflow-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead className="bg-slate-100 border-b border-slate-200 text-slate-600 text-[11px] uppercase tracking-wider sticky top-0 z-10">
-                    <tr>
-                      <th className="py-3 px-4 font-semibold whitespace-nowrap">
-                        Date of Assessment
-                      </th>
-                      <th className="py-3 px-3 font-semibold whitespace-nowrap">Day</th>
-                      <th className="py-3 px-4 font-semibold">Qualification</th>
-                      <th className="py-3 px-3 font-semibold whitespace-nowrap">Modality</th>
-                      <th className="py-3 px-3 font-semibold text-center whitespace-nowrap">Pax</th>
-                      <th
-                        className="py-3 px-4 font-semibold whitespace-nowrap"
-                        title="TESDA Representative"
-                      >
-                        TREP
-                      </th>
-                      <th className="py-3 px-4 font-semibold">Assessor</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 bg-white">
-                    {modalFilteredSchedules.map((item) => {
-                      const dayLabel =
-                        item.day_name ||
-                        new Date(`${item.assessment_date}T00:00:00`).toLocaleDateString('en-US', {
-                          weekday: 'long',
-                        });
-                      return (
-                        <tr key={item.id} className="hover:bg-blue-50/30 transition-colors">
-                          <td className="py-3 px-4 whitespace-nowrap font-semibold text-[#0F172A]">
-                            {formatReadableDate(item.assessment_date)}
-                          </td>
-                          <td className="py-3 px-3 whitespace-nowrap text-slate-600">{dayLabel}</td>
-                          <td className="py-3 px-4 font-semibold text-[#1D4ED8] min-w-[200px]">
-                            {item.qualification_title}
-                          </td>
-                          <td className="py-3 px-3 whitespace-nowrap text-slate-700">
-                            {item.modality || '—'}
-                          </td>
-                          <td className="py-3 px-3 text-center whitespace-nowrap font-mono font-bold text-[#0F172A]">
-                            {item.candidate_count}
-                          </td>
-                          <td className="py-3 px-4 whitespace-nowrap text-slate-800 font-medium">
-                            {item.trep || '—'}
-                          </td>
-                          <td className="py-3 px-4 whitespace-nowrap font-medium text-slate-900">
-                            {item.assessor_name}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                <h2
+                  id="center-schedules-modal-title"
+                  className="font-display text-lg sm:text-xl font-bold text-white mt-1.5 leading-snug"
+                >
+                  {activeModalGroup.assessment_center}
+                </h2>
+                {activeModalGroup.center_address && (
+                  <p className="text-xs text-slate-400 mt-0.5 truncate">
+                    {activeModalGroup.center_address}
+                  </p>
+                )}
               </div>
-            </motion.div>
-          </motion.div>
+
+              <button
+                type="button"
+                onClick={closeCenterDrawer}
+                aria-label="Close center schedules drawer"
+                className="w-8 h-8 rounded bg-[#1E293B] border border-slate-700 hover:bg-slate-700 text-slate-200 hover:text-[#F8FAFC] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              >
+                <MaterialIcon name="close" className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Optional Search Bar when many schedules */}
+            {activeModalGroup.schedules.length > 5 && (
+              <div className="px-5 py-3 border-b border-slate-300/80 bg-[#E4EBF3] flex items-center justify-between gap-3 shrink-0">
+                <div className="relative flex-1 max-w-sm">
+                  <MaterialIcon
+                    name="search"
+                    className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={modalSearch}
+                    onChange={(e) => setModalSearch(e.target.value)}
+                    placeholder="Filter qualification, modality, TREP, or assessor..."
+                    className="w-full h-8 pl-9 pr-3 rounded border border-slate-300 bg-[#F8FAFC] text-xs text-slate-900 focus:outline-none focus:border-[#1D4ED8] focus:ring-2 focus:ring-[#1D4ED8]/15"
+                  />
+                </div>
+                <span className="text-xs text-slate-600 font-mono tabular-nums">
+                  {modalFilteredSchedules.length} of {activeModalGroup.schedules.length} shown
+                </span>
+              </div>
+            )}
+
+            {/* Drawer Table Body */}
+            <div className="flex-1 overflow-auto bg-[#F8FAFC]">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-[#1E293B] border-b border-slate-700 text-slate-200 text-[11px] uppercase tracking-wider sticky top-0 z-10">
+                  <tr>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">
+                      Date of Assessment
+                    </th>
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">Day</th>
+                    <th className="py-3 px-4 font-semibold">Qualification</th>
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">Modality</th>
+                    <th className="py-3 px-3 font-semibold text-center whitespace-nowrap">Pax</th>
+                    <th
+                      className="py-3 px-4 font-semibold whitespace-nowrap"
+                      title="TESDA Representative"
+                    >
+                      TREP
+                    </th>
+                    <th className="py-3 px-4 font-semibold">Assessor</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 bg-[#F8FAFC]">
+                  {modalFilteredSchedules.map((item) => {
+                    const dayLabel =
+                      item.day_name ||
+                      new Date(`${item.assessment_date}T00:00:00`).toLocaleDateString('en-US', {
+                        weekday: 'long',
+                      });
+                    return (
+                      <tr key={item.id} className="hover:bg-blue-50/30 transition-colors">
+                        <td className="py-3 px-4 whitespace-nowrap font-mono font-semibold text-[#0F172A] tabular-nums">
+                          {formatReadableDate(item.assessment_date)}
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap text-slate-600">{dayLabel}</td>
+                        <td className="py-3 px-4 font-semibold text-[#1D4ED8] min-w-[200px]">
+                          {item.qualification_title}
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap text-slate-700">
+                          {item.modality || '—'}
+                        </td>
+                        <td className="py-3 px-3 text-center whitespace-nowrap font-mono font-bold text-[#0F172A] tabular-nums">
+                          {item.candidate_count}
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap text-slate-800 font-medium">
+                          {item.trep || '—'}
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap font-medium text-slate-900">
+                          {item.assessor_name}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Compact Footer Strip */}
+            <div className="px-5 py-2.5 border-t border-slate-300/80 bg-[#E4EBF3] text-[11px] text-slate-700 flex items-center justify-between shrink-0">
+              <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 motion-safe:animate-pulse" />
+                <span>Live Sync</span>
+              </span>
+              <span>RA 10173 Compliant &middot; Confirm slots directly with center</span>
+            </div>
+          </ResponsiveDrawer>
         )}
       </AnimatePresence>
     </div>

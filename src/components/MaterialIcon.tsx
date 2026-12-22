@@ -11,6 +11,8 @@ export type MaterialIconName =
   | 'lock'
   | 'menu'
   | 'view_list'
+  | 'grid_view'
+  | 'table_rows'
   | 'tune'
   | 'close'
   | 'restart_alt'
@@ -101,6 +103,14 @@ export default function MaterialIcon({
       case 'view_list':
         return (
           <path d="M4 14h4v-4H4v4zm0 5h4v-4H4v4zM4 9h4V5H4v4zm5 5h12v-4H9v4zm0 5h12v-4H9v4zM9 5v4h12V5H9z" />
+        );
+      case 'grid_view':
+        return (
+          <path d="M3 3v8h8V3H3zm6 6H5V5h4v4zm-6 4v8h8v-8H3zm6 6H5v-4h4v4zm4-16v8h8V3h-8zm6 6h-4V5h4v4zm-6 4v8h8v-8h-8zm6 6h-4v-4h4v4z" />
+        );
+      case 'table_rows':
+        return (
+          <path d="M21 8H3V4h18v4zm0 2H3v4h18v-4zm0 6H3v4h18v-4z" />
         );
       case 'tune':
         return (

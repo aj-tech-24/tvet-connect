@@ -4,7 +4,27 @@
 
 :root {
   --foreground-rgb: 15, 23, 42;
-  --background-rgb: 248, 250, 252;
+  --background-rgb: 233, 238, 245;
+
+  /* 60% Neutral Off-White Canvas & Surfaces */
+  --surface-canvas: #E9EEF5;
+  --surface-card: #F8FAFC;
+  --surface-subtle: #E4EBF3;
+  --surface-anchor: #0F172A;
+  --surface-anchor-elevated: #1E293B;
+
+  /* 30% Structural Ink & Borders */
+  --ink-primary: #0F172A;
+  --ink-secondary: #475569;
+  --ink-muted: #64748B;
+  --border-subtle: #CBD5E1;
+  --border-strong: #94A3B8;
+
+  /* 10% Brand Action & Focus */
+  --accent-primary: #1D4ED8;
+  --accent-hover: #1E40AF;
+  --accent-soft: #EFF6FF;
+  --accent-border: #BFDBFE;
 }
 
 html,
@@ -28,7 +48,7 @@ body {
   width: 100%;
   height: 100%;
   z-index: 10;
-  border-radius: 0.75rem;
+  border-radius: inherit;
 }
 
 /* Custom scrollbars */
@@ -61,8 +81,8 @@ input.login-input:-webkit-autofill,
 input.login-input:-webkit-autofill:hover,
 input.login-input:-webkit-autofill:focus,
 input.login-input:-webkit-autofill:active {
-  -webkit-box-shadow: 0 0 0px 1000px #ffffff inset !important;
-  box-shadow: 0 0 0px 1000px #ffffff inset !important;
+  -webkit-box-shadow: 0 0 0px 1000px #f8fafc inset !important;
+  box-shadow: 0 0 0px 1000px #f8fafc inset !important;
   -webkit-text-fill-color: #0f172a !important;
   caret-color: #0f172a;
   transition: background-color 9999s ease-out 0s;

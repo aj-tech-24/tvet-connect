@@ -2,9 +2,8 @@
 
 import React, { useState, useEffect, useMemo, useRef, memo } from 'react';
 import Link from 'next/link';
-import { motion, useReducedMotion } from 'framer-motion';
 import MaterialIcon from '@/components/MaterialIcon';
-import { MOTION_EASE } from '@/components/common/MotionPrimitives';
+import ResponsiveDrawer from '@/components/common/ResponsiveDrawer';
 import { formatReadableDate } from '@/lib/date-utils';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import {
@@ -13,19 +12,24 @@ import {
   matchesSearchTokens,
 } from '@/lib/directory-data';
 
-function parseValidityDate(raw?: string): Date | null {
-  if (!raw || raw === 'N/A') return null;
-  const ymd = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+function parseValidityDate(raw?: string | Date | null): Date | null {
+  if (!raw) return null;
+  if (raw instanceof Date) {
+    return isNaN(raw.getTime()) ? null : raw;
+  }
+  const str = String(raw).trim();
+  if (!str || str === 'N/A') return null;
+  const ymd = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (ymd) {
     const d = new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]));
     return isNaN(d.getTime()) ? null : d;
   }
-  const parsed = new Date(raw);
+  const parsed = new Date(str);
   return isNaN(parsed.getTime()) ? null : parsed;
 }
 
 function getQualificationValidityBadge(course: {
-  validUntil?: string;
+  validUntil?: string | Date | null;
   status?: string;
 }): { label: string; className: string } | null {
   const expiryDate = parseValidityDate(course.validUntil);
@@ -93,7 +97,6 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
   item,
   onClose,
 }: ListingDetailDrawerProps) {
-  const shouldReduceMotion = useReducedMotion();
   const [qualSearch, setQualSearch] = useState('');
   const debouncedQualSearch = useDebounce(qualSearch, 150);
   const [qualPage, setQualPage] = useState(1);
@@ -184,44 +187,25 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 overflow-hidden"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="drawer-item-title"
+    <ResponsiveDrawer
+      onClose={onClose}
+      maxWidthClass="md:max-w-[500px]"
+      ariaLabelledBy="drawer-item-title"
     >
-      {/* Dark Backdrop */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: shouldReduceMotion ? 0.01 : 0.22 }}
-        onClick={onClose}
-        className="absolute inset-0 bg-[#0F172A]/60 backdrop-blur-[1px]"
-      />
-
-      {/* Right-Side 3-Zone Drawer Panel */}
-      <motion.div
-        initial={shouldReduceMotion ? { opacity: 0 } : { x: '100%' }}
-        animate={shouldReduceMotion ? { opacity: 1 } : { x: 0 }}
-        exit={shouldReduceMotion ? { opacity: 0 } : { x: '100%' }}
-        transition={{ duration: shouldReduceMotion ? 0.01 : 0.28, ease: MOTION_EASE }}
-        className="fixed inset-y-0 right-0 z-10 w-full sm:max-w-[480px] bg-white border-l border-slate-200 flex flex-col h-full shadow-2xl"
-      >
-        {/* 1. Fixed Top Header */}
-        <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-200 bg-white shrink-0">
+        {/* 1. Fixed Top Header (30% Secondary Deep Slate-Navy Band) */}
+        <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-800 bg-[#0F172A] text-[#F8FAFC] shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="bg-slate-100 text-slate-700 text-xs font-medium px-2 py-0.5 rounded">
+              <span className="bg-[#1E293B] border border-slate-700 text-slate-200 text-xs font-medium px-2 py-0.5 rounded">
                 {item.drawerBadge}
               </span>
               {item.status === 'Expired' ? (
-                <span className="text-xs font-medium px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
+                <span className="text-xs font-medium px-2 py-0.5 rounded bg-red-950/70 text-red-300 border border-red-700/60">
                   Expired
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <MaterialIcon name="verified" className="w-3.5 h-3.5 text-emerald-600" />
+                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded bg-emerald-950/70 text-emerald-300 border border-emerald-700/60">
+                  <MaterialIcon name="verified" className="w-3.5 h-3.5 text-emerald-400" />
                   <span>Verified</span>
                 </span>
               )}
@@ -230,7 +214,7 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="h-8 w-8 rounded-md hover:bg-slate-100 flex items-center justify-center text-slate-600 hover:text-slate-900 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="h-8 w-8 rounded bg-[#1E293B] hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-200 hover:text-[#F8FAFC] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] cursor-pointer"
               aria-label="Close listing details"
             >
               <MaterialIcon name="close" className="w-4 h-4" />
@@ -239,19 +223,19 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
 
           <h2
             id="drawer-item-title"
-            className="font-display mt-2 text-lg font-bold text-[#0F172A] leading-snug tracking-tight"
+            className="font-display mt-2.5 text-lg font-bold text-[#F8FAFC] leading-snug tracking-tight"
           >
             {item.name}
           </h2>
 
-          <p className="mt-0.5 text-sm text-slate-600">{item.locationContext}</p>
+          <p className="mt-0.5 text-sm text-slate-300">{item.locationContext}</p>
 
           {/* Quick Action Row */}
           <div className="mt-4 flex flex-wrap gap-2">
             {hasDialablePhone && (
               <a
                 href={`tel:${dialDigits}`}
-                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md bg-blue-600 text-white hover:bg-blue-700 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
+                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded bg-[#1D4ED8] text-[#F8FAFC] hover:bg-[#1E40AF] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-1 focus-visible:ring-offset-[#0F172A]"
               >
                 <MaterialIcon name="call" className="w-3.5 h-3.5 shrink-0" />
                 <span>Call {primaryPhone}</span>
@@ -263,10 +247,10 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
                 href={mapsHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
+                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded border border-slate-700 bg-[#1E293B] text-slate-100 hover:bg-slate-700 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-1 focus-visible:ring-offset-[#0F172A]"
               >
                 <span>Open in Maps</span>
-                <MaterialIcon name="open_in_new" className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <MaterialIcon name="open_in_new" className="w-3.5 h-3.5 text-slate-300 shrink-0" />
               </a>
             )}
 
@@ -274,7 +258,7 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
               <Link
                 href={`/schedules?center=${encodeURIComponent(item.id)}`}
                 onClick={onClose}
-                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-md border border-blue-200 bg-blue-50 text-[#1D4ED8] hover:bg-blue-100 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
+                className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded border border-sky-500/40 bg-[#1D4ED8]/20 text-sky-300 hover:bg-[#1D4ED8]/35 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-1 focus-visible:ring-offset-[#0F172A]"
               >
                 <MaterialIcon name="fact_check" className="w-3.5 h-3.5 shrink-0" />
                 <span>Assessment Schedules</span>
@@ -284,16 +268,16 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
             <button
               type="button"
               onClick={handleCopyShareLink}
-              className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
+              className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded border border-slate-700 bg-[#1E293B] text-slate-100 hover:bg-slate-700 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-1 focus-visible:ring-offset-[#0F172A] cursor-pointer"
             >
               {copiedLink ? (
                 <>
-                  <MaterialIcon name="check" className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span className="text-emerald-700">Copied!</span>
+                  <MaterialIcon name="check" className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="text-emerald-300">Copied!</span>
                 </>
               ) : (
                 <>
-                  <MaterialIcon name="link" className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <MaterialIcon name="link" className="w-3.5 h-3.5 text-slate-300 shrink-0" />
                   <span>Copy Link</span>
                 </>
               )}
@@ -302,9 +286,9 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
         </div>
 
         {/* 2. Scrollable Content Body */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-5 sm:space-y-6">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-5 sm:space-y-6 bg-[#F8FAFC]">
           {/* Section A: Clean Entity Metadata List */}
-          <dl className="border border-slate-200 rounded-lg divide-y divide-slate-100 bg-slate-50/40">
+          <dl className="border border-slate-300/80 rounded-lg divide-y divide-slate-200 bg-[#EEF3F9]">
             {item.category !== 'assessor' ? (
               <>
                 {item.category === 'training' &&
@@ -489,7 +473,7 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
                   onChange={(e) => setQualSearch(e.target.value)}
                   placeholder="Filter qualifications or sectors..."
                   aria-label="Filter accredited qualifications"
-                  className="w-full h-8 pl-8 pr-7 text-xs border border-slate-300 rounded-md bg-white text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  className="w-full h-8 pl-8 pr-7 text-xs border border-slate-300 rounded bg-[#F8FAFC] text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/20 focus:border-[#1D4ED8]"
                 />
                 {qualSearch && (
                   <button
@@ -505,12 +489,12 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
             )}
 
             {filteredDrawerCourses.length === 0 ? (
-              <div className="border border-slate-200 rounded-lg px-4 py-6 text-center text-xs text-slate-600 bg-white">
+              <div className="border border-slate-300/80 rounded-lg px-4 py-6 text-center text-xs text-slate-600 bg-[#EEF3F9]">
                 No qualifications match &ldquo;{qualSearch}&rdquo;.
               </div>
             ) : (
               <>
-                <div className="border border-slate-200 rounded-lg divide-y divide-slate-200 bg-white">
+                <div className="border border-slate-300/80 rounded-lg divide-y divide-slate-200 bg-[#EEF3F9]/60">
                   {paginatedQualifications.map((course, idx) => {
                     const validityBadge = getQualificationValidityBadge(course);
 
@@ -551,7 +535,7 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
                       type="button"
                       disabled={qualPage <= 1}
                       onClick={() => setQualPage((p) => Math.max(1, p - 1))}
-                      className="h-7 px-2.5 rounded border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-medium text-slate-700 inline-flex items-center gap-1"
+                      className="h-7 px-2.5 rounded border border-slate-300 bg-[#F8FAFC] hover:bg-[#E4EBF3] disabled:opacity-40 text-xs font-medium text-slate-800 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <MaterialIcon name="chevron_left" className="w-4 h-4" />
                       <span>Prev</span>
@@ -565,7 +549,7 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
                       type="button"
                       disabled={qualPage >= totalQualPages}
                       onClick={() => setQualPage((p) => Math.min(totalQualPages, p + 1))}
-                      className="h-7 px-2.5 rounded border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-medium text-slate-700 inline-flex items-center gap-1"
+                      className="h-7 px-2.5 rounded border border-slate-300 bg-[#F8FAFC] hover:bg-[#E4EBF3] disabled:opacity-40 text-xs font-medium text-slate-800 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <span>Next</span>
                       <MaterialIcon name="chevron_right" className="w-4 h-4" />
@@ -579,13 +563,12 @@ const ListingDetailDrawer = memo(function ListingDetailDrawer({
         </div>
 
         {/* 3. Compact Footer Note */}
-        <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-600 shrink-0">
+        <div className="px-6 py-3 border-t border-slate-300/80 bg-[#E4EBF3] text-[11px] text-slate-700 shrink-0">
           {item.category === 'cbtvet'
             ? 'Community-Based TVET Help Center. Reach out directly to the LGU focal person for local inquiries.'
             : 'Public TESDA registry data. Confirm schedule and slot availability directly with the center.'}
         </div>
-      </motion.div>
-    </div>
+    </ResponsiveDrawer>
   );
 });
 

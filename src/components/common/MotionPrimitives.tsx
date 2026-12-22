@@ -166,6 +166,7 @@ interface SpringSegmentedToggleProps<T extends string> {
   ariaLabel?: string;
   variant?: 'navy' | 'blue';
   size?: 'xs' | 'sm';
+  dark?: boolean;
   className?: string;
 }
 
@@ -180,17 +181,22 @@ export function SpringSegmentedToggle<T extends string>({
   ariaLabel,
   variant = 'navy',
   size = 'xs',
+  dark = false,
   className = '',
 }: SpringSegmentedToggleProps<T>) {
   const prefersReducedMotion = useReducedMotion();
-  const activeBg = variant === 'blue' ? 'bg-[#1D4ED8]' : 'bg-[#0F172A]';
+  const activeBg =
+    variant === 'blue' ? 'bg-[#1D4ED8]' : dark ? 'bg-[#334155]' : 'bg-[#0F172A]';
   const paddingClass = size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-2.5 py-1 text-[11px]';
+  const trackClass = dark
+    ? 'border-slate-700 bg-[#1E293B]'
+    : 'border-slate-300 bg-[#E4EBF3]';
 
   return (
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 p-0.5 ${className}`}
+      className={`inline-flex items-center gap-0.5 rounded-md border p-0.5 ${trackClass} ${className}`}
     >
       {options.map((opt) => {
         const isActive = value === opt.id;
@@ -199,8 +205,12 @@ export function SpringSegmentedToggle<T extends string>({
             key={opt.id}
             type="button"
             onClick={() => onChange(opt.id)}
-            className={`relative rounded-md font-semibold transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] whitespace-nowrap ${paddingClass} ${
-              isActive ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+            className={`relative rounded font-semibold transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] whitespace-nowrap active:scale-[0.98] ${paddingClass} ${
+              isActive
+                ? 'text-[#F8FAFC]'
+                : dark
+                  ? 'text-slate-300 hover:text-[#F8FAFC]'
+                  : 'text-slate-700 hover:text-slate-950'
             }`}
           >
             {isActive && (
@@ -211,7 +221,7 @@ export function SpringSegmentedToggle<T extends string>({
                     ? { duration: 0 }
                     : { type: 'spring', stiffness: 460, damping: 36 }
                 }
-                className={`absolute inset-0 rounded-md ${activeBg} shadow-2xs`}
+                className={`absolute inset-0 rounded ${activeBg} shadow-2xs`}
               />
             )}
             <span className="relative z-10">{opt.label}</span>

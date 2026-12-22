@@ -31,7 +31,7 @@ function matchMunicipalityText(raw?: string): string | null {
   // 2. Explicit outside-Davao del Sur cities/municipalities
   if (
     lower.includes('davao city') ||
-    /(^|[\s,])(buhangin|talomo|toril|agdao|calinan|bunawan|tugbok|matina|lanang|sasa|mintal|tibungco|obrero|ecoland|panacan|cabantian|catalunan)\b/i.test(lower)
+    /(^|[\s,])(buhangin|talomo|toril|agdao|calinan|bunawan|tugbok|matina|lanang|sasa|mintal|tibungco|obrero|ecoland|panacan|cabantian|catalunan|dumanlas|bajada|bangkal|marilog|paquibato|baguio district|ma-a)\b/i.test(lower)
   ) {
     return 'Davao City';
   }
@@ -47,6 +47,7 @@ function matchMunicipalityText(raw?: string): string | null {
   if (lower.includes('jose abad santos')) return 'Jose Abad Santos';
   if (lower.includes('sarangani')) return 'Sarangani';
   if (lower.includes('general santos') || lower.includes('gensan')) return 'General Santos City';
+  if (lower.includes('davao del sur')) return 'Davao del Sur';
 
   return null;
 }
@@ -92,4 +93,61 @@ export function matchesMunicipalityFilter(
     );
   }
   return lowerAddr.includes(normSelected);
+}
+
+const DAVSUR_LGU_KEYS = new Set([
+  'digos city',
+  'bansalan',
+  'sta. cruz',
+  'padada',
+  'matanao',
+  'hagonoy',
+  'malalag',
+  'sulop',
+  'kiblawan',
+  'magsaysay',
+  'davao del sur',
+]);
+
+/**
+ * Returns true strictly for locations within Davao del Sur's 10 LGUs,
+ * explicitly excluding Davao City and other outside provinces/districts.
+ */
+export function isDavaoDelSurLocation(params: {
+  municipality?: string | null;
+  address?: string | null;
+  province?: string | null;
+  district?: string | null;
+}): boolean {
+  const lowerAddr = (params.address || '').toLowerCase();
+  const lowerProv = (params.province || '').toLowerCase();
+  const lowerDist = (params.district || '').toLowerCase();
+  const muniKey = params.municipality ? normalizeMunicipalityKey(params.municipality) : '';
+
+  // Explicitly exclude Davao City and Davao City congressional districts
+  if (
+    muniKey === 'davao city' ||
+    muniKey === 'regional / davao city' ||
+    lowerProv.includes('davao city') ||
+    lowerDist.includes('davao city') ||
+    lowerAddr.includes('davao city')
+  ) {
+    return false;
+  }
+
+  // Exclude Davao Occidental / other outside provinces if explicitly stated in province
+  if (lowerProv && !lowerProv.includes('davao del sur')) {
+    return false;
+  }
+
+  // Positive match against Davao del Sur's 10 LGUs or explicit Davao del Sur
+  if (DAVSUR_LGU_KEYS.has(muniKey)) {
+    return true;
+  }
+
+  if (lowerAddr.includes('davao del sur') || lowerProv.includes('davao del sur')) {
+    return true;
+  }
+
+  return false;
 }

@@ -9,7 +9,7 @@ import {
   PublicTrainingProgram,
   PublicPractitioner,
 } from '@/lib/types';
-import { extractMunicipality } from '@/lib/dpa-mask';
+import { extractMunicipality, isDavaoDelSurLocation } from '@/lib/dpa-mask';
 import { extractExactCoordsFromAddressOrUrl } from '@/lib/plus-code';
 
 export const DAVSUR_MUNICIPALITIES = [
@@ -791,6 +791,18 @@ export function groupAssessmentCenters(rawList: PublicAssessmentCenter[]): Group
     const cleanCenterName = formatInstitutionName(item.assessment_center);
     if (!cleanCenterName) return;
 
+    const cleanAddress = formatAddressText(item.address);
+    const muni = extractMunicipality(cleanAddress, cleanCenterName);
+    if (
+      !isDavaoDelSurLocation({
+        municipality: muni,
+        address: cleanAddress,
+        province: item.province,
+      })
+    ) {
+      return;
+    }
+
     const key = item.institution_id || cleanCenterName.toLowerCase();
     const cleanQualTitle = formatQualificationTitle(item.qualification_title);
     const cleanSector = item.sector?.trim() || detectSector(cleanQualTitle);
@@ -840,8 +852,6 @@ export function groupAssessmentCenters(rawList: PublicAssessmentCenter[]): Group
         existing.status_badge = 'Expiring Soon';
       }
     } else {
-      const cleanAddress = formatAddressText(item.address);
-      const muni = extractMunicipality(cleanAddress, cleanCenterName);
       const [lat, lng] = resolveAddressCoordinates(
         cleanAddress,
         cleanCenterName,
@@ -933,6 +943,19 @@ export function groupTrainingCenters(
     const instName = formatInstitutionName(p.institution_name);
     if (!instName) return;
 
+    const cleanAddress = formatAddressText(p.address);
+    const muni = extractMunicipality(cleanAddress, instName);
+    if (
+      !isDavaoDelSurLocation({
+        municipality: muni,
+        address: cleanAddress,
+        province: p.province,
+        district: p.congressional_district,
+      })
+    ) {
+      return;
+    }
+
     const key = p.institution_id || instName.toLowerCase();
     const courseTitle = formatQualificationTitle(p.course_name);
     const cleanSector = p.sector?.trim() || detectSector(courseTitle);
@@ -983,8 +1006,6 @@ export function groupTrainingCenters(
         existing.telephone = p.telephone;
       }
     } else {
-      const cleanAddress = formatAddressText(p.address);
-      const muni = extractMunicipality(cleanAddress, instName);
       const [lat, lng] = resolveAddressCoordinates(
         cleanAddress,
         instName,
@@ -1204,7 +1225,12 @@ export interface PublicCbtvetCenter {
 export function groupCbtvetCenters(
   rows: PublicCbtvetCenter[]
 ): GroupedAssessmentCenter[] {
-  return rows.map((row) => {
+  const davsurRows = rows.filter((row) => {
+    const muni = row.municipality || extractMunicipality(row.address, row.name);
+    return isDavaoDelSurLocation({ municipality: muni, address: row.address });
+  });
+
+  return davsurRows.map((row) => {
     const muni =
       row.municipality || extractMunicipality(row.address) || 'Davao del Sur';
     const decoded =
@@ -1421,9 +1447,13 @@ export function useDirectoryDataset(
   const counts = useMemo<DirectoryCounts>(() => {
     const totals = statsQuery.data?.totals;
 
-    const centers = totals?.assessmentCenters ?? groupedCenters.length;
-    const trainingCenters = totals?.trainingCenters ?? groupedTrainingCenters.length;
-    const programs = totals?.registeredPrograms ?? rawProgramsSource.length;
+    const centers = needCenters ? groupedCenters.length : (totals?.assessmentCenters ?? 0);
+    const trainingCenters = needPrograms
+      ? groupedTrainingCenters.length
+      : (totals?.trainingCenters ?? 0);
+    const programs = needPrograms
+      ? groupedTrainingCenters.reduce((sum, tc) => sum + tc.qualifications.length, 0)
+      : (totals?.registeredPrograms ?? 0);
     const assessors = totals?.practitioners ?? groupedPractitioners.length;
 
     return {
@@ -1435,9 +1465,10 @@ export function useDirectoryDataset(
     };
   }, [
     statsQuery.data,
+    needCenters,
+    needPrograms,
     groupedCenters.length,
-    groupedTrainingCenters.length,
-    rawProgramsSource.length,
+    groupedTrainingCenters,
     groupedPractitioners.length,
   ]);
 
